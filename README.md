@@ -16,6 +16,7 @@ Tools from the UK Centre for Ecology & Hydrology (UKCEH) for monitoring wildlife
    - [Analysis and reporting](#5-analysis-and-reporting)
    - [Visualisation](#6-visualisation)
 2. [Install](#install)
+   - **[Walkthroughs](docs/walkthroughs/README.md)**: install to report, step by step, for [birds](docs/walkthroughs/birds.md), [bats](docs/walkthroughs/bats.md) and [moths](docs/walkthroughs/moths.md)
 3. [Start here](#start-here)
 4. [Using R](#using-r)
 5. [Your results folder](#your-results-folder)
@@ -112,6 +113,8 @@ Then open a **new** terminal (on Windows, **Windows PowerShell** from the Start 
 - **Where it goes:** `%LOCALAPPDATA%\ceh-biomonitoring` (Windows) or `~/.local/share/ceh-biomonitoring` (Mac, Linux), or the folder in `CEHBIO_HOME`. Prefer conda? `./install.sh --conda bats`.
 
 ## Start here
+
+**Want the whole thing, step by step?** The [walkthroughs](docs/walkthroughs/README.md) take one example from install to report, with the species list, processing, expert checks and a report: [birds](docs/walkthroughs/birds.md), [bats](docs/walkthroughs/bats.md), [moths](docs/walkthroughs/moths.md).
 
 Type each command in a terminal (on Windows, **Windows PowerShell**). No coding is needed.
 

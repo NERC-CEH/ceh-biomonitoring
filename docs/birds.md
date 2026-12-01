@@ -16,7 +16,7 @@ Finds bird calls and songs in audible recordings (e.g. AudioMoth or Song Meter, 
 ./install.sh birds
 ```
 
-(On Windows, use `[birds]` with the `pip install` line in the [README](../README.md#install).)
+(On Windows, double-click `install-windows.bat` and type `birds`: see the [README](../README.md#install).) Step by step from install to report: [the birds walkthrough](walkthroughs/birds.md).
 
 The first Perch run downloads the model (about 400 MB) from Kaggle. After that it is reused.
 

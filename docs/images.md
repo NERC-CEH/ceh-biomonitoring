@@ -18,6 +18,8 @@ Photos are processed **one night at a time, in time order**. Photos taken before
 
 ## Install
 
+Step by step from install to report: [the moths walkthrough](walkthroughs/moths.md).
+
 ```bash
 ./install.sh images
 ```

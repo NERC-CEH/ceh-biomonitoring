@@ -8,7 +8,7 @@ Finds bat echolocation calls in ultrasonic recordings (e.g. AudioMoth or Song Me
 ./install.sh bats
 ```
 
-(On Windows, use `[bats]` with the `pip install` line in the [README](../README.md#install).)
+(On Windows, double-click `install-windows.bat` and type `bats`: see the [README](../README.md#install).) Step by step from install to report: [the bats walkthrough](walkthroughs/bats.md).
 
 **Keep it on the newest models:** `cehbio update` now and then.
 
