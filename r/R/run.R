@@ -10,9 +10,9 @@
 cehbio_python <- function() {
   given <- c(getOption("cehbio.python", ""), Sys.getenv("CEHBIO_PYTHON"))
   given <- given[nzchar(given)]
-  if (length(given) && file.exists(given[1])) return(normalizePath(given[1], winslash = "/"))
+  if (length(given) && file.exists(given[1])) return(.exe_path(given[1]))
   own <- file.path(cehbio_home(), "env", if (.Platform$OS.type == "windows") "Scripts/python.exe" else "bin/python")
-  if (file.exists(own)) return(normalizePath(own, winslash = "/"))
+  if (file.exists(own)) return(.exe_path(own))
   home <- path.expand("~")
   if (.Platform$OS.type == "windows") home <- Sys.getenv("USERPROFILE", home)
   bases <- c(file.path(home, c("miniforge3", "miniconda3", "anaconda3", "mambaforge")),
@@ -21,8 +21,12 @@ cehbio_python <- function() {
   exe <- if (.Platform$OS.type == "windows") "python.exe" else file.path("bin", "python")
   cand <- file.path(bases, "envs", "ceh-biomonitoring", exe)
   hit <- cand[file.exists(cand)]
-  if (length(hit)) normalizePath(hit[1], winslash = "/") else NULL
+  if (length(hit)) .exe_path(hit[1]) else NULL
 }
+
+# A full path to an environment's python WITHOUT following the link: on Linux and macOS an environment's
+# bin/python is a link to the base interpreter, which doesn't have the environment's packages.
+.exe_path <- function(p) file.path(normalizePath(dirname(p), winslash = "/"), basename(p))
 
 .conda <- function() {
   home <- if (.Platform$OS.type == "windows") Sys.getenv("USERPROFILE") else path.expand("~")

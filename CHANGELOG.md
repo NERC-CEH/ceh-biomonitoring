@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+**Fixes found testing on JASMIN**
+- `install.sh` is executable again, so `./install.sh` works on Linux and Mac (it had lost the flag).
+- R: `cehbio_python()` gave the base Python instead of the toolkit's environment on Linux and Mac (it followed the environment's link), so R functions that run the Python toolkit failed there.
+
 **Updating**
 - `cehbio update` also installs the dependencies an organisation's plug-in needs (not only the plug-in itself).
 
