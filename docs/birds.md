@@ -41,7 +41,7 @@ cehbio run birds --folder E:/my_recordings --deployment wood-1 --set model=perch
 | cut-off | `min_conf=0.25` (BirdNET's default) | **none by default**: each 5-second window's top species and score are reported. Set `logit_threshold=…` once you have checked scores against recordings you have listened to |
 | more species per window | – | `top_n=3` (when there is no cut-off) |
 | overlapping windows | `overlap=1.5` (seconds) | `hop_seconds=2.5` (the default, 5, means no overlap) |
-| only certain species | `species_list=my_species.csv` (a `species` column of scientific names, and optionally a `month` column so each recording uses its own month's species) | the same |
+| only certain species | `species_list=my_species.csv` (a `species` column of scientific names, and optionally a `month` column so each recording uses its own month's species). Make a first version from GBIF records with `cehbio species-list --taxon birds`, and check it before you use it: see [Species lists](species-lists.md) | the same |
 | species unlikely that month | a list can mark a species `unlikely` in a month (a `likelihood` column), e.g. a Swallow in February. They're still reported, with `unlikely_this_month` = True, because an early bird is a real record; `species_list_unlikely=remove` leaves them out | the same |
 | re-threshold later without re-running | – | `save_scores=true`: keeps every window's scores |
 

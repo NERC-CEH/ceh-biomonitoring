@@ -10,10 +10,11 @@ Tools from the UK Centre for Ecology & Hydrology (UKCEH) for monitoring wildlife
 
 1. [What it does](#what-it-does)
    - [Send your data to UKCEH](#1-send-your-data-to-ukceh)
-   - [Find wildlife in your recordings and photos](#2-find-wildlife-in-your-recordings-and-photos)
-   - [Have the results checked by experts](#3-have-the-results-checked-by-experts)
-   - [Analysis and reporting](#4-analysis-and-reporting)
-   - [Visualisation](#5-visualisation)
+   - [Make a species list for your site](#2-make-a-species-list-for-your-site)
+   - [Find wildlife in your recordings and photos](#3-find-wildlife-in-your-recordings-and-photos)
+   - [Have the results checked by experts](#4-have-the-results-checked-by-experts)
+   - [Analysis and reporting](#5-analysis-and-reporting)
+   - [Visualisation](#6-visualisation)
 2. [Install](#install)
 3. [Start here](#start-here)
 4. [Using R](#using-r)
@@ -35,7 +36,22 @@ For partners collecting recordings or photos for a UKCEH project. No coding need
 | Upload recordings or photos, with a log so nothing is sent twice | `cehbio upload` | [Upload guide](docs/upload-guide.md) |
 | See (and download) what's already stored for your deployments | `cehbio uploaded` | [Upload guide](docs/upload-guide.md#see-whats-already-uploaded-and-download-it) |
 
-### 2. Find wildlife in your recordings and photos
+### 2. Make a species list for your site
+
+**Do this before you run a pipeline: it makes the results better.** Given a list of the species that could be at your site, the moth model only chooses from those species, the bird pipelines only report listed birds, the bats pipeline flags unlisted bats, and experts label from the same list.
+
+`cehbio species-list` makes a first version from GBIF: the species with records in your country or near your site, how many records each has, and which have only a few.
+
+```bash
+cehbio species-list --taxon moths --country "Costa Rica" --out costa_rica_moths.csv
+cehbio species-list --taxon birds --lat 51.60 --lon -1.12 --since 2015 --out site_birds.csv
+```
+
+> ⚠️ **A GBIF list is a starting point, not a checklist.** It can include misidentified, old, vagrant and introduced species, and misses species nobody has recorded, which matters most in poorly recorded places. Where a national or regional checklist exists, use it instead, and have someone who knows the local fauna go through the list before you use it.
+
+Then use it: `cehbio run images ... --set species_list=costa_rica_moths.csv` (the same for `birds` and `bats`). Guide: [Species lists](docs/species-lists.md).
+
+### 3. Find wildlife in your recordings and photos
 
 | What | Models | Command | Guide |
 |---|---|---|---|
@@ -43,9 +59,9 @@ For partners collecting recordings or photos for a UKCEH project. No coding need
 | **Bats** in ultrasonic recordings | BatDetect2 | `cehbio run bats` | [Bats](docs/bats.md) |
 | **Moths and other insects** in light-trap photos (AMI traps, LepiSense) | finding insects, moth or not, insect order, moth species per region; each insect followed from photo to photo | `cehbio run images` | [Images](docs/images.md) |
 
-Before you start: [Recorders and file names](docs/recorders.md) (so every result gets its date and time). For big jobs and clusters: [Running and results](docs/running.md). `cehbio status` shows how far every run has got.
+Before you start: [Recorders and file names](docs/recorders.md) (so every result gets its date and time), and [a species list for your site](#2-make-a-species-list-for-your-site). For big jobs and clusters: [Running and results](docs/running.md). `cehbio status` shows how far every run has got.
 
-### 3. Have the results checked by experts
+### 4. Have the results checked by experts
 
 The models make mistakes, so their results are suggestions until an expert has checked them.
 
@@ -53,7 +69,7 @@ The models make mistakes, so their results are suggestions until an expert has c
 |---|---|---|
 | Choose fair samples for experts, package them (audio clips with spectrograms, or [Mothbot](https://mothbot-classify.vercel.app) for photos), and read their answers back | `cehbio validate` | [Manual validation](docs/validation.md), [Sampling methods](docs/sampling-methods.md) |
 
-### 4. Analysis and reporting
+### 5. Analysis and reporting
 
 | | Command | Guide |
 |---|---|---|
@@ -62,7 +78,7 @@ The models make mistakes, so their results are suggestions until an expert has c
 | **Commercial projects**: say so once (`--use commercial`) and the weather and licence checks follow | | [Commercial or not](docs/reporting.md#commercial-or-not) |
 | **Weather for commercial work** (ERA5-Land): a walkthrough sets up your free Copernicus key | `cehbio weather-setup` | [Weather](docs/reporting.md#weather-for-commercial-work-era5-land) |
 
-### 5. Visualisation
+### 6. Visualisation
 
 | | Command | Guide |
 |---|---|---|
@@ -183,7 +199,7 @@ This toolkit runs models made by other teams. **Check each model's licence befor
 | Images | **flat-bug** M v2: finding insects, with outlines | Svenning, Geissmann et al. | [flat-bug](https://github.com/darsa-group/flat-bug) | MIT | Yes | see the flat-bug repository |
 | Images | **Moth vs non-moth** (2024) | Rolnick lab, Mila (AMI project) | [ami-data-companion](https://github.com/RolnickLab/ami-data-companion) | code AGPL-3.0; **no licence stated for the model weights** | **Ask first**: contact the Rolnick lab | see the source repository |
 | Images | **Insect order** (10 May 2024) | Bjerge et al., Aarhus University | [MCC24-trap](https://github.com/kimbjerge/MCC24-trap) | GPL-3.0 (code and weights: the weights are part of the GPL-3.0 repository) | Yes, on GPL-3.0 terms (share changes to the model or code under the same licence) | Bjerge, K. et al. (2025). Towards edge processing of images from insect camera traps. *Remote Sensing in Ecology and Conservation*. doi:10.1002/rse2.70007 |
-| Images | **Moth species**, one model per region (`cehbio models`) | The Alan Turing Institute and UKCEH, for the AMBER project | this repository's model release | CC BY-NC 4.0 | **No** | the AMBER project |
+| Images | **Moth species**, one model per region (`cehbio models`) | The Alan Turing Institute and UKCEH, for the AMBER project | this repository's [model release](https://github.com/NERC-CEH/ceh-biomonitoring/releases/tag/models-2026.11) (copied unchanged from the AMBER project) | CC BY-NC 4.0 | **No** | the AMBER project |
 
 > **Commercial use, in short:** flat-bug, Perch and the insect order model can be used commercially (on their licences' terms). BirdNET, BatDetect2 and the moth species models are **non-commercial only**. The moth vs non-moth model's weights have **no stated licence**, so ask its authors first. You can switch a model off or choose another with `--set` (see each pipeline's guide). This is a summary, not legal advice: the licence texts at each source are what count.
 
@@ -191,7 +207,7 @@ This toolkit runs models made by other teams. **Check each model's licence befor
 
 The newest version of each model is always used; older image models stay available by name to reproduce past results (`cehbio models`).
 
-**Acknowledgements.** The images pipeline's processing builds on [amber-inferences](https://github.com/AMI-system/amber-inferences) (MIT) from the AMI system team, and on the AMBER and INSPIRE projects. Manual validation packages crops for [Mothbot](https://mothbot-classify.vercel.app) (Digital Naturalism Laboratories) and groups similar crops with [DINOv2](https://github.com/facebookresearch/dinov2) (Meta, Apache 2.0); its species lists come from [GBIF](https://www.gbif.org) on the [GBIF Backbone Taxonomy](https://doi.org/10.15468/39omei). Weather comes from [Open-Meteo](https://open-meteo.com) and Copernicus [ERA5-Land](https://cds.climate.copernicus.eu). We thank all these teams for making their models, code and data openly available.
+**Acknowledgements.** The images pipeline's processing builds on [amber-inferences](https://github.com/AMI-system/amber-inferences) (MIT) from the AMI system team, and on the AMBER and INSPIRE projects. Manual validation packages crops for [Mothbot](https://mothbot-classify.vercel.app) (Digital Naturalism Laboratories) and groups similar crops with [DINOv2](https://github.com/facebookresearch/dinov2) (Meta, Apache 2.0); its species lists come from [GBIF](https://www.gbif.org) on the [GBIF Backbone Taxonomy](https://doi.org/10.15468/39omei). Species lists (`cehbio species-list`) are built from occurrence records shared on [GBIF](https://www.gbif.org); we thank everyone who records and shares these data. Weather comes from [Open-Meteo](https://open-meteo.com) and Copernicus [ERA5-Land](https://cds.climate.copernicus.eu). We thank all these teams for making their models, code and data openly available.
 
 ## Help
 

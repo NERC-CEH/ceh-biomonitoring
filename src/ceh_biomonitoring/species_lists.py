@@ -12,8 +12,8 @@ unlikely_this_month = True so they can be checked; species_list_unlikely=remove 
     --set species_list=<file>       works with BirdNET, Perch, bats and images
     --set species_list_unlikely=flag|remove     (default flag)
 
-UKCEH builds monthly lists from open records (cehbio species-list, in-house); any list in this format
-works.
+cehbio species-list makes a first list from GBIF records (docs/species-lists.md); UKCEH builds monthly
+lists in-house. Any list in this format works.
 """
 from __future__ import annotations
 

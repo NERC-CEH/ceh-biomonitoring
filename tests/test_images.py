@@ -145,6 +145,38 @@ def test_modelstore_finds_local_copy_and_checks_it(tmp_path, monkeypatch):
         modelstore.fetch(s, ml, "nope", "weights")
 
 
+def test_one_species_per_track_outvotes_an_odd_photo():
+    """The same moth in 4 photos, named 3 different ways: the track gets the species the photos support most."""
+    def row(i, names, scores, track_cost):
+        r = {"image_path": f"d/{i}.jpg", "image_datetime": f"2026-01-01 21:0{i}:00", "crop_status": "crop_1",
+             "previous_image": f"{i - 1}.jpg" if i > 1 else None,
+             "best_match_crop": "crop_1" if i > 1 else T.NO_PREVIOUS, "total_cost": track_cost, "class_name": "moth"}
+        for k, (n, s) in enumerate(zip(names, scores), 1):
+            r[f"regional_species_rank_{k}_name"], r[f"regional_species_rank_{k}_confidence"] = n, s
+        return r
+    rows = pd.DataFrame([
+        row(1, ["Noctua pronuba", "Noctua comes"], [0.6, 0.3], None),
+        row(2, ["Noctua comes", "Noctua pronuba"], [0.45, 0.4], 0.3),     # odd photo
+        row(3, ["Noctua pronuba", "Noctua comes"], [0.7, 0.2], 0.3),
+        row(4, ["Xestia c-nigrum", "Noctua pronuba"], [0.5, 0.35], 0.3),  # another odd photo
+        {"image_path": "d/9.jpg", "image_datetime": "2026-01-01 22:00:00", "crop_status": "crop_1",
+         "previous_image": None, "best_match_crop": "x", "total_cost": None, "class_name": "nonmoth"},
+    ])
+    ready, tracks = T.build_tracks(rows, 1.0)
+    t = tracks.set_index("track_id")
+    moth = ready.loc[ready.image_path == "d/1.jpg", "track_id"].iloc[0]
+    assert t.loc[moth, "track_species"] == "Noctua pronuba"
+    assert t.loc[moth, "track_species_score"] == pytest.approx((0.6 + 0.4 + 0.7 + 0.35) / 4, abs=1e-4)
+    assert t.loc[moth, "track_species_agreement"] == 0.5 and t.loc[moth, "track_species_names"] == 3
+    assert t.loc[moth, "track_species_photos"] == 4
+    assert t.loc[moth, "regional_species_rank_1_name"] == "Noctua pronuba"          # the old column is unchanged
+    assert (ready.loc[ready.track_id == moth, "track_species"] == "Noctua pronuba").all()
+    assert list(ready.loc[ready.track_id == moth, "regional_species_rank_1_name"]) == \
+        ["Noctua pronuba", "Noctua comes", "Noctua pronuba", "Xestia c-nigrum"]      # per-photo guesses kept
+    other = ready.loc[ready.image_path == "d/9.jpg", "track_id"].iloc[0]
+    assert pd.isna(t.loc[other, "track_species"])
+
+
 def test_after_combine_builds_analysis_ready_and_tracks(tmp_path):
     p = pipelines.get("images")
     det = pd.DataFrame([

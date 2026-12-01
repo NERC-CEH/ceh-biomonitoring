@@ -43,6 +43,12 @@ API = "https://api.gbif.org/v1/"
 # Records that count towards a country list: everything except fossils.
 RECORD_KINDS = ["HUMAN_OBSERVATION", "MACHINE_OBSERVATION", "OBSERVATION", "PRESERVED_SPECIMEN", "MATERIAL_SAMPLE",
                 "MATERIAL_CITATION", "LIVING_SPECIMEN", "OCCURRENCE"]
+# Common names GBIF's country list spells differently (it uses e.g. 'United Kingdom of Great Britain and Northern Ireland').
+COUNTRY_ALIASES = {"uk": "gb", "great britain": "gb", "britain": "gb", "england": "gb", "scotland": "gb", "wales": "gb",
+                   "northern ireland": "gb", "usa": "us", "us": "us", "united states": "us", "america": "us",
+                   "vietnam": "vn", "south korea": "kr", "korea": "kr", "russia": "ru", "tanzania": "tz", "laos": "la",
+                   "bolivia": "bo", "iran": "ir", "syria": "sy", "venezuela": "ve", "moldova": "md", "czechia": "cz",
+                   "czech republic": "cz", "turkey": "tr", "ivory coast": "ci", "dr congo": "cd", "drc": "cd"}
 FEW_RECORDS = 5                               # species with fewer records than this are worth a second look
 CAUTION = ("A GBIF country list is a starting point, not a checklist: it can include misidentified, old, vagrant "
            "or introduced species, and misses species nobody has recorded there. Use a national or regional "
@@ -169,6 +175,7 @@ class Backbone:
     def iso2(self, country: str) -> str | None:
         """A two-letter country code from a code or name (GBIF's own country list, cached)."""
         c = str(country or "").strip()
+        c = COUNTRY_ALIASES.get(c.lower(), c)
         if len(c) == 2:
             return c.upper()
         table = self._load("countries.json")
@@ -177,11 +184,26 @@ class Backbone:
             if got:
                 table = {r["iso2"]: r for r in got}
                 (self.dir / "countries.json").write_text(json.dumps(table), encoding="utf-8")
-        want = c.lower().replace("_", " ")
+        want = COUNTRY_ALIASES.get(c.lower().replace("_", " ").strip(), c.lower().replace("_", " ").strip())
+        if len(want) == 2:
+            return want.upper()
         for iso2, r in table.items():
-            if want in (str(r.get("iso3", "")).lower(), str(r.get("title", "")).lower(), iso2.lower()):
+            if want in (str(r.get("iso3", "")).lower(), str(r.get("title", "")).lower(), iso2.lower(),
+                        str(r.get("enumName", "")).lower().replace("_", " ")):
                 return iso2
         return None
+
+    def country_names(self, iso2: str | None) -> list[str]:
+        """Every name GBIF gives a country: its full title and its short name (e.g. 'United Kingdom')."""
+        table = self._load("countries.json")
+        if not table and not self.offline:
+            got = self._get("enumeration/country")
+            if got:
+                table = {r["iso2"]: r for r in got}
+                (self.dir / "countries.json").write_text(json.dumps(table), encoding="utf-8")
+        r = table.get(str(iso2 or "").upper()) or {}
+        names = [r.get("title"), str(r.get("enumName", "")).replace("_", " ").title()]
+        return [n for i, n in enumerate(names) if n and n not in names[:i]]
 
     def country_name(self, iso2: str | None) -> str | None:
         r = self._load("countries.json").get(str(iso2 or "").upper())

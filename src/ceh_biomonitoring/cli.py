@@ -405,6 +405,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     from .uploaded import add_command as _add_uploaded
     _add_uploaded(sub, common)
+    from .specieslist import add_command as _add_species_list
+    _add_species_list(sub, common)
 
     r = sub.add_parser("run", parents=[common, dep], help="run a pipeline on a deployment")
     r.add_argument("--device", help="recorder, e.g. audiomoth, song-meter (see `cehbio devices`)")
@@ -484,8 +486,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     # Plug-ins (e.g. the internal repo) add commands via entry-point group "ceh_biomonitoring.commands":
     # each entry point is a function add(subparsers, common_parser) that registers its own sub-command.
+    # A plug-in command with the same name as a built-in one replaces it (e.g. UKCEH's fuller species-list).
     for ep in metadata.entry_points(group="ceh_biomonitoring.commands"):
         try:
+            if ep.name in sub.choices:
+                sub._name_parser_map.pop(ep.name, None)
+                sub._choices_actions[:] = [c for c in sub._choices_actions if c.dest != ep.name]
             ep.load()(sub, common)
         except Exception as e:  # noqa: BLE001 - a broken plug-in must not break the core command
             print(f"[warning] plug-in command '{ep.name}' could not load: {e}", file=sys.stderr)

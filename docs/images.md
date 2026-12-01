@@ -48,6 +48,7 @@ cehbio run images --folder E:/trap_photos --project farm1 --deployment farm1-202
 | `max_crops_per_image` | `100` | keep at most this many boxes per photo, the highest-scoring |
 | `top_n` | `5` | species guesses per insect |
 | `species_list` | | a CSV with a `species` column (and optionally `month`, so each photo uses its own month's species), e.g. moths recorded near the site: guesses are chosen only from these (scores stay the model's own). Use a national or regional checklist where you can: a list made from GBIF records is a starting point and needs checking by someone who knows the local moths |
+| | | **Make a first version with `cehbio species-list --taxon moths`**: the moths GBIF has records of in your country or near your site, with a `check` column for species with few records. A starting point: check it before you use it. See [Species lists](species-lists.md) |
 | `species_list_unlikely` | `flag` | species the list marks `unlikely` in a month (a `likelihood` column) can still be guessed; `rank_1_unlikely_this_month` says when the top guess is one. `remove` leaves them out |
 | `ring_light` | `auto` with `--device lepisense`, otherwise off | find the ring light in each night's photos and remove boxes on it (see below); or a `<deployment>_ring_light.json` to use; `""` = off |
 | `ring_light_action` | `remove` | `flag` keeps boxes on the ring, marked in `masked_as` (they're still left out of labelling) |
@@ -225,7 +226,7 @@ In your results folder, under `images/<project>/<deployment>/` (see [Your result
 | File | What's in it |
 |---|---|
 | `<deployment>_analysis_ready.parquet` | **start here**: one row per insect crop, plus one row per photo with nothing found, with its `track_id` |
-| `<deployment>_tracks.parquet` | one row per track: start and end time, number of photos, and the first crop's classification |
+| `<deployment>_tracks.parquet` | one row per track: start and end time, number of photos, the first crop's classification, and **one species for the whole track** (`track_species`) |
 | `<deployment>_detections.parquet` | the same crops before tracking |
 | `<deployment>_files.csv` | every photo and its status, including photos that couldn't be read. A photo whose file ends early (an SD-card error) is read as far as it goes and marked `photo_repaired`: the missing part comes out grey, so check any insects found near it |
 | `PROGRESS.txt` | how far the run has got |
@@ -242,10 +243,13 @@ The main columns:
 | `order_name`, `order_confidence` | insect order |
 | `regional_species_rank_1_name` ... `_5_name`, `..._confidence` | species guesses, best first |
 | `track_id`, `tracking_decision` | which track the crop belongs to, and why |
+| `track_species`, `track_species_score` | the species for the whole track, from all its photos (see below): use this rather than each photo's own guess |
 | `previous_image`, `best_match_crop`, `total_cost` | its best match in the previous photo |
 | `filters` | names of the filters it matched (flagged) |
 | `n_boxes_detected`, `n_boxes_masked`, `n_boxes_removed_by_filters`, `n_boxes_over_cap` | what happened to the photo's boxes |
 | `image_bluriness`, `crop_bluriness` | sharpness: low values are blurry |
+
+**One species per track.** Each photo is identified on its own, so the same moth photographed several times can get different names (a new pose, blur, wings half open). `track_species` pools all the track's photos: each species' scores (top 5 guesses) are added up over the photos and divided by the number of photos, and the highest wins, so one odd photo is outvoted by the rest. In the tracks file, `track_species_agreement` is the share of photos whose own top guess agrees, and `track_species_names` is how many different top guesses there were: low agreement, many names or a low `track_species_score` mean the model is unsure about that insect, so check it or report it at genus or family.
 
 **Counting insects:** count **tracks**, not crops. Many tracks are a single photo (`is_single_image_track`). Tracking is simple, so one insect that moves a lot may appear as several tracks, and two similar moths side by side may occasionally be joined.
 

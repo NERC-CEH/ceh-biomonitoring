@@ -5,6 +5,12 @@ Each crop is compared with every crop in the previous image on four equally weig
 walked in time order and a crop joins its best match's track if the total cost is at or below the
 threshold (default 1), otherwise it starts a new track.
 
+One species per track: every photo of an insect is identified on its own, so the same moth can get
+different names in different photos (a new pose, blur, its wings half open). track_species() pools the
+species guesses of all the track's photos: each species' scores (top 5 guesses) are added up over the
+photos and divided by the number of photos with guesses, and the highest wins. One odd photo is then
+outvoted by the rest. The per-photo guesses are kept as they were.
+
 Ported from amber-inferences (AMI-system, MIT licence) and the UKCEH post-processing script, so the
 numbers match earlier outputs. No PyTorch needed.
 """
@@ -84,6 +90,46 @@ def best_match(previous: list[dict], previous_image: str | None, crop: dict | No
     return {"previous_image": previous_image, "best_match_crop": best[0]["crop"], **best[1]}
 
 
+def track_species(df: pd.DataFrame) -> pd.DataFrame:
+    """One species per track from all its photos' guesses. Returns one row per track with a species guess:
+    track_species, track_species_score (its mean score over the track's photos, 0 where it wasn't in a
+    photo's top guesses), track_species_agreement (share of those photos whose own top guess it is),
+    track_species_names (how many different top guesses the photos had) and track_species_photos."""
+    cols = ["track_id", "track_species", "track_species_score", "track_species_agreement", "track_species_names",
+            "track_species_photos"]
+    ranks = sorted({int(c.split("_")[3]) for c in df.columns
+                    if c.startswith("regional_species_rank_") and c.endswith("_name")})
+    if not ranks or "track_id" not in df:
+        return pd.DataFrame(columns=cols)
+    d = df[df["track_id"].notna() & df["regional_species_rank_1_name"].notna()]
+    d = d[d["regional_species_rank_1_name"].astype(str).str.strip() != ""]
+    if not len(d):
+        return pd.DataFrame(columns=cols)
+    parts = []
+    for r in ranks:
+        sc = f"regional_species_rank_{r}_confidence"
+        parts.append(pd.DataFrame({"track_id": d["track_id"].values,
+                                   "name": d[f"regional_species_rank_{r}_name"].values,
+                                   "score": pd.to_numeric(d[sc], errors="coerce").values if sc in d else 0.0}))
+    long = pd.concat(parts, ignore_index=True)
+    long = long[long["name"].notna() & (long["name"].astype(str).str.strip() != "")]
+    long["score"] = long["score"].fillna(0.0)
+    photos = d.groupby("track_id").size()
+    total = long.groupby(["track_id", "name"])["score"].sum().reset_index()
+    total["track_species_score"] = total["score"] / total["track_id"].map(photos)
+    best = (total.sort_values(["track_id", "track_species_score", "name"], ascending=[True, False, True])
+            .drop_duplicates("track_id").rename(columns={"name": "track_species"}))
+    best["track_species_photos"] = best["track_id"].map(photos).astype(int)
+    best["track_species_names"] = best["track_id"].map(
+        d.groupby("track_id")["regional_species_rank_1_name"].nunique()).astype(int)
+    chosen = d["track_id"].map(best.set_index("track_id")["track_species"])
+    best["track_species_agreement"] = best["track_id"].map(
+        (d["regional_species_rank_1_name"] == chosen).groupby(d["track_id"]).mean())
+    best["track_species_score"] = best["track_species_score"].round(4)
+    best["track_species_agreement"] = best["track_species_agreement"].round(3)
+    return best[cols].reset_index(drop=True)
+
+
 def build_tracks(df: pd.DataFrame, cost_threshold: float = 1.0) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Give every crop a track_id. Returns (analysis_ready rows, one row per track)."""
     df = df.copy()
@@ -140,4 +186,7 @@ def build_tracks(df: pd.DataFrame, cost_threshold: float = 1.0) -> tuple[pd.Data
     tracks["track_duration_minutes"] = (tracks["track_end_datetime"]
                                        - tracks["track_start_datetime"]).dt.total_seconds() / 60
     tracks["is_single_image_track"] = tracks["track_length_images"] == 1
+    sp = track_species(det)
+    tracks = tracks.merge(sp, on="track_id", how="left")
+    df = df.merge(sp[["track_id", "track_species", "track_species_score"]], on="track_id", how="left")
     return df, tracks

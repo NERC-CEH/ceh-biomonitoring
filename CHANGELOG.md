@@ -2,8 +2,16 @@
 
 ## Unreleased
 
+**Moth species: one species per track**
+- Each photo is identified on its own, so one moth photographed several times could get several names. Tracks now get one species from all their photos (`track_species`: each species' scores added up over the photos, so one odd photo is outvoted), with how sure (`track_species_score`), how many photos agree (`track_species_agreement`) and how many different names the photos had (`track_species_names`). It is in the tracks file and on every crop in the analysis-ready file; the per-photo guesses are unchanged.
+
 **Species lists for expert labelling**
 - GBIF country lists use only records marked present, with no location problems GBIF flagged, and not fossils; `--species-since YEAR` builds them from recent records only. Each package says how many species have fewer than 5 records, and that a GBIF list is a starting point, not a checklist: use a national or regional checklist where one exists (`--species-list`). Guides updated.
+
+- `cehbio species-list`: the species GBIF has records of in a country, or within a distance of a site, for birds, bats, moths or any GBIF group, with each species' record count and the ones with fewer than 5 records marked to check. Only records marked present, with no location problems GBIF flagged, and not fossils; `--since` keeps recent records only. It says plainly that a GBIF list is a starting point, not a checklist. Guide: docs/species-lists.md
+- Plug-in commands can replace a built-in command of the same name.
+- Country names: common names such as UK, United Kingdom, USA and Vietnam now match GBIF's country list.
+- The moth species models (weights and label files) are now published in this repository's `models-2026.11` release, copied unchanged from the AMBER project and checked against the same checksums, so moth species identification, `cehbio models` and the species lists work anywhere, not only on JASMIN. Before, they pointed at a release that had never been published.
 
 **Uploading**
 - `cehbio uploaded` (R: `cehbio_uploaded_files()`, `cehbio_download_files()`): list and download the files already stored for your own deployments, through the upload service with your upload login, so no object-store key is needed.
