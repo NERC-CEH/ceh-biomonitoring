@@ -1,25 +1,15 @@
 # Changes
 
-## Unreleased
+## 0.3.2 (1 December 2026)
 
 **Easier for newcomers**
 - The Windows installer shows a numbered menu (1 birds, 2 bats, 3 moths, 4 expert checks, 5 videos, 6 everything); both installers also take everyday names such as `moths`. The README starts with "Which are you?", pointing each kind of user to the one page they need. The walkthroughs show what `cehbio check` should say and a picture of a report. A species list with fewer than 30 species says how to get a fuller one. `cehbio` on its own says where to start. A pipeline that isn't installed says how to add it on this computer (Windows, Mac/Linux or R) instead of ending with an error trace. `moths`, `insects` and `photos` mean the images pipeline. `cehbio check` no longer reports a PROBLEM about the object store to people who don't use one, and says how to add a pipeline.
 
-**Reports cite the toolkit**
-- The reports' "Please cite" list starts with the toolkit itself (as in CITATION.cff, with the version that made the report), then the models.
-
 **Plain reports**
 - The summary reports, charts and videos now use a plain style: dark grey on white, the computer's own font, and a colour-blind-safe palette (Okabe and Ito), with no organisation's branding. An organisation's package can give its own style (`options(cehbio.report_style = ...)` in R).
 
-**Fixes found testing on JASMIN**
-- `install.sh` is executable again, so `./install.sh` works on Linux and Mac (it had lost the flag).
-- R: `cehbio_python()` gave the base Python instead of the toolkit's environment on Linux and Mac (it followed the environment's link), so R functions that run the Python toolkit failed there.
-
-**Updating**
-- `cehbio update` also installs the dependencies an organisation's plug-in needs (not only the plug-in itself).
-
-**Uploading**
-- A saved upload login the service refuses (such as the old shared login) now says where it was saved (the credentials file, or the environment variables) and lets you type your own instead, rather than ending with an error trace. The same in `cehbio uploaded`, `cehbio deployments` and the R package.
+**Reports cite the toolkit**
+- The reports' "Please cite" list starts with the toolkit itself (as in CITATION.cff, with the version that made the report), then the models.
 
 **Birds and bats on GPUs**
 - On a cluster, bats (BatDetect2) and birds with Perch now go to the GPUs (on JASMIN, ORCHID), like images. Before, they ran on CPUs, one per job on JASMIN. Perch uses Google's GPU version of Perch v2 when it has a GPU and the CPU version otherwise (the same model; which one ran is recorded). BirdNET can't use a GPU (it runs on TensorFlow Lite), so its jobs get 8 CPUs on JASMIN through the `high` queue instead of 1. `--cpu` and `--gpu` still override it. A new `gpu` install option gets TensorFlow's GPU build on Linux; the installer adds it on JASMIN.
@@ -27,16 +17,25 @@
 **Moth species: one species per track**
 - Each photo is identified on its own, so one moth photographed several times could get several names. Tracks now get one species from all their photos (`track_species`: each species' scores added up over the photos, so one odd photo is outvoted), with how sure (`track_species_score`), how many photos agree (`track_species_agreement`) and how many different names the photos had (`track_species_names`). It is in the tracks file and on every crop in the analysis-ready file; the per-photo guesses are unchanged.
 
-**Species lists for expert labelling**
+**Species lists**
 - GBIF country lists use only records marked present, with no location problems GBIF flagged, and not fossils; `--species-since YEAR` builds them from recent records only. Each package says how many species have fewer than 5 records, and that a GBIF list is a starting point, not a checklist: use a national or regional checklist where one exists (`--species-list`). Guides updated.
-
 - `cehbio species-list`: the species GBIF has records of in a country, or within a distance of a site, for birds, bats, moths or any GBIF group, with each species' record count and the ones with fewer than 5 records marked to check. Only records marked present, with no location problems GBIF flagged, and not fossils; `--since` keeps recent records only. It says plainly that a GBIF list is a starting point, not a checklist. Guide: docs/species-lists.md
-- Plug-in commands can replace a built-in command of the same name.
 - Country names: common names such as UK, United Kingdom, USA and Vietnam now match GBIF's country list.
-- The moth species models (weights and label files) are now published in this repository's `models-2026.11` release, copied unchanged from the AMBER project and checked against the same checksums, so moth species identification, `cehbio models` and the species lists work anywhere, not only on JASMIN. Before, they pointed at a release that had never been published.
+
+**Models**
+- The moth species models (weights and label files) are now published in this repository's `models-2026.11` release, copied unchanged from the AMBER project and checked against the same checksums, so moth species identification and `cehbio models` work anywhere, not only on JASMIN. Before, they pointed at a release that had never been published.
 
 **Uploading**
+- A saved upload login the service refuses (such as the old shared login) now says where it was saved (the credentials file, or the environment variables) and lets you type your own instead, rather than ending with an error trace. The same in `cehbio uploaded`, `cehbio deployments` and the R package.
 - `cehbio uploaded` (R: `cehbio_uploaded_files()`, `cehbio_download_files()`): list and download the files already stored for your own deployments, through the upload service with your upload login, so no object-store key is needed.
+
+**Updating**
+- `cehbio update` also installs the dependencies an organisation's plug-in needs (not only the plug-in itself).
+- Plug-in commands can replace a built-in command of the same name.
+
+**Fixes found testing on JASMIN**
+- `install.sh` is executable again, so `./install.sh` works on Linux and Mac (it had lost the flag).
+- R: `cehbio_python()` gave the base Python instead of the toolkit's environment on Linux and Mac (it followed the environment's link), so R functions that run the Python toolkit failed there.
 
 ## 0.3.1 (26 November 2026)
 
