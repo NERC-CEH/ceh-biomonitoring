@@ -1,5 +1,10 @@
 # Changes
 
+## Unreleased
+
+**Citing**
+- The toolkit has a DOI, [10.5281/zenodo.24730202](https://doi.org/10.5281/zenodo.24730202) (all versions, on Zenodo): it's in CITATION.cff, the README and every report's citation.
+
 ## 0.3.2 (1 December 2026)
 
 **Easier for newcomers**

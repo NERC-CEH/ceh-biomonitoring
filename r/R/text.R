@@ -79,7 +79,7 @@
 
 # The toolkit itself, as in CITATION.cff and the Python report (reporting/text.py: TOOLKIT_CITATION)
 .TOOLKIT_CITATION <- paste0("Duffy, A. and UKCEH Biomonitoring (%s). ceh-biomonitoring: biodiversity monitoring pipelines ",
-                            "from UKCEH (version %s). https://github.com/NERC-CEH/ceh-biomonitoring")
+                            "from UKCEH (version %s). Zenodo. https://doi.org/10.5281/zenodo.24730202")
 .toolkit_citation <- function(version, made_at = "") {
   year <- substr(as.character(made_at %||% ""), 1, 4)
   if (!grepl("^[0-9]{4}$", year)) year <- "2026"

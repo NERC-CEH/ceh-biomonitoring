@@ -8,5 +8,10 @@ authors:
   - name: "UKCEH Biomonitoring"
 license: MIT
 repository-code: "https://github.com/NERC-CEH/ceh-biomonitoring"
+doi: 10.5281/zenodo.24730202
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.24730202
+    description: "All versions (Zenodo). Each release also has its own DOI there."
 version: 0.3.2
 date-released: 2026-12-01

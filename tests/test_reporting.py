@@ -231,6 +231,6 @@ def test_reports_cite_the_toolkit_as_its_citation_file_does():
     from ceh_biomonitoring.reporting import text as T
     cff = yaml.safe_load((Path(__file__).parents[1] / "CITATION.cff").read_text(encoding="utf-8"))
     c = T.toolkit_citation("0.3.2", "2027-01-05T10:00:00")
-    assert cff["title"] in c and cff["repository-code"] in c and cff["authors"][0]["family-names"] in c
+    assert cff["title"] in c and cff["doi"] in c and cff["authors"][0]["family-names"] in c
     assert "(2027)" in c and "(version 0.3.2)" in c
     assert "(2026)" in T.toolkit_citation(None) and "version unknown" in T.toolkit_citation(None)

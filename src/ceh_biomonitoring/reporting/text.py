@@ -85,7 +85,7 @@ def model_names(models) -> list[str]:
 
 # The toolkit itself, as in CITATION.cff (keep the two the same; R: .TOOLKIT_CITATION in r/R/text.R)
 TOOLKIT_CITATION = ("Duffy, A. and UKCEH Biomonitoring ({year}). ceh-biomonitoring: biodiversity monitoring pipelines "
-                    "from UKCEH (version {version}). https://github.com/NERC-CEH/ceh-biomonitoring")
+                    "from UKCEH (version {version}). Zenodo. https://doi.org/10.5281/zenodo.24730202")
 
 
 def toolkit_citation(version, made_at: str = "") -> str:

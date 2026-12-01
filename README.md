@@ -1,5 +1,7 @@
 # CEH Biomonitoring
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24730202.svg)](https://doi.org/10.5281/zenodo.24730202)
+
 Tools from the UK Centre for Ecology & Hydrology (UKCEH) for monitoring wildlife with automated recorders and light traps: find birds, bats and moths in your recordings and photos, have the results checked by experts, and turn them into tables, reports and videos. On a laptop, on JASMIN or on another computing cluster, in Python or in R.
 
 ## Which are you?
@@ -251,5 +253,7 @@ You only need the guides. The rest is there for the toolkit itself. Your results
 | `examples/` | small open example data sets, with credits |
 | `credentials/` | an *example* credentials file. Your real one goes in `~/.config/ceh-biomonitoring/`, never here |
 | `tests/` | checks that the code still works |
+
+**How to cite:** Duffy, A. and UKCEH Biomonitoring (2026). *ceh-biomonitoring: biodiversity monitoring pipelines from UKCEH*. Zenodo. https://doi.org/10.5281/zenodo.24730202 (or the DOI of the version you used, on that page). Please cite the models you used too (above). Every report lists both.
 
 **Licence:** the code is MIT-licensed ([LICENSE](LICENSE)); the models have their own licences, above. **Developers:** [docs/developers.md](docs/developers.md) covers adding a pipeline, plug-ins, tests, and keeping the Python and R versions in step.
