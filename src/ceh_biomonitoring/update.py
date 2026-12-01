@@ -64,6 +64,16 @@ def _fresh_versions() -> dict:
         return {}
 
 
+def plugin_requirements(folder) -> list[str]:
+    """A plug-in's dependencies from its pyproject.toml, without the core toolkit itself."""
+    import tomllib
+    try:
+        deps = tomllib.loads((Path(folder) / "pyproject.toml").read_text(encoding="utf-8"))["project"]["dependencies"]
+    except (OSError, KeyError, ValueError):
+        return []
+    return [d for d in deps if not d.replace("_", "-").lower().startswith("ceh-biomonitoring")]
+
+
 def _has_dist(name: str) -> bool:
     try:
         metadata.version(name)
@@ -105,6 +115,9 @@ def update(pull: bool = True, fetch_models: bool = True) -> None:
     _run([sys.executable, "-m", "pip", "install", "--upgrade", "--upgrade-strategy", "eager", "--quiet", *target], env=env)
     for d in plugin_dirs:
         _run([sys.executable, "-m", "pip", "install", "--upgrade", "--quiet", "--no-deps", "-e", str(d)], env=env)
+        need = plugin_requirements(d)          # its own dependencies (not the core, which isn't on PyPI)
+        if need:
+            _run([sys.executable, "-m", "pip", "install", "--upgrade", "--quiet", *need], env=env)
 
     # 3. newest models, fetched now
     if fetch_models:

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+**Updating**
+- `cehbio update` also installs the dependencies an organisation's plug-in needs (not only the plug-in itself).
+
 **Uploading**
 - A saved upload login the service refuses (such as the old shared login) now says where it was saved (the credentials file, or the environment variables) and lets you type your own instead, rather than ending with an error trace. The same in `cehbio uploaded`, `cehbio deployments` and the R package.
 

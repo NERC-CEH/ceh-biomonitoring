@@ -38,3 +38,10 @@ def test_cpu_flag_and_machines_without_gpus(tmp_path):
 def test_perch_picks_googles_gpu_or_cpu_version():
     assert B.perch_handle({}, gpu=True).endswith("/perch_v2") and B.perch_handle({}, gpu=False).endswith("/perch_v2_cpu")
     assert B.perch_handle({"perch_kaggle_handle": "my/own/perch"}, gpu=True) == "my/own/perch"
+
+
+def test_update_installs_a_plugins_own_dependencies(tmp_path):
+    from ceh_biomonitoring.update import plugin_requirements
+    (tmp_path / "pyproject.toml").write_text('[project]\nname = "x"\ndependencies = ["ceh-biomonitoring>=0.3.0", "python-docx>=1.1", "docxcompose>=1.4"]\n')
+    assert plugin_requirements(tmp_path) == ["python-docx>=1.1", "docxcompose>=1.4"]
+    assert plugin_requirements(tmp_path / "missing") == []
