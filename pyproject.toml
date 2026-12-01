@@ -68,6 +68,9 @@ dev = [
     "matplotlib>=3.8",
     "pillow>=10",                 # mask tests
 ]
+gpu = [                           # TensorFlow that can use NVIDIA GPUs (Linux), for Perch on a GPU cluster such as JASMIN
+    "tensorflow[and-cuda]>=2.21; sys_platform == 'linux'",
+]
 all = [
     "ceh-biomonitoring[birds,bats,images,validation,reports,videos]",
 ]

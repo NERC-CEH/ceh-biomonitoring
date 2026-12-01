@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+**Birds and bats on GPUs**
+- On a cluster, bats (BatDetect2) and birds with Perch now go to the GPUs (on JASMIN, ORCHID), like images. Before, they ran on CPUs, one per job on JASMIN. Perch uses Google's GPU version of Perch v2 when it has a GPU and the CPU version otherwise (the same model; which one ran is recorded). BirdNET can't use a GPU (it runs on TensorFlow Lite), so its jobs get 8 CPUs on JASMIN through the `high` queue instead of 1. `--cpu` and `--gpu` still override it. A new `gpu` install option gets TensorFlow's GPU build on Linux; the installer adds it on JASMIN.
+
 **Moth species: one species per track**
 - Each photo is identified on its own, so one moth photographed several times could get several names. Tracks now get one species from all their photos (`track_species`: each species' scores added up over the photos, so one odd photo is outvoted), with how sure (`track_species_score`), how many photos agree (`track_species_agreement`) and how many different names the photos had (`track_species_names`). It is in the tracks file and on every crop in the analysis-ready file; the per-photo guesses are unchanged.
 

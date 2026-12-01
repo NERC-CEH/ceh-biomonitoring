@@ -10,6 +10,8 @@ Finds bat echolocation calls in ultrasonic recordings (e.g. AudioMoth or Song Me
 
 (On Windows, double-click `install-windows.bat` and type `bats`: see the [README](../README.md#install).) Step by step from install to report: [the bats walkthrough](walkthroughs/bats.md).
 
+On a cluster with GPUs (e.g. JASMIN's ORCHID), runs go to a GPU, which BatDetect2 uses by itself; otherwise they run on CPUs.
+
 **Keep it on the newest models:** `cehbio update` now and then.
 
 ## Run

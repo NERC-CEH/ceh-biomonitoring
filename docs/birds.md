@@ -18,7 +18,7 @@ Finds bird calls and songs in audible recordings (e.g. AudioMoth or Song Meter, 
 
 (On Windows, double-click `install-windows.bat` and type `birds`: see the [README](../README.md#install).) Step by step from install to report: [the birds walkthrough](walkthroughs/birds.md).
 
-The first Perch run downloads the model (about 400 MB) from Kaggle. After that it is reused.
+The first Perch run downloads the model (about 400 MB) from Kaggle. After that it is reused. With a GPU it uses Google's GPU version of Perch v2, and otherwise the CPU version: the same model, so results don't change. **On a Linux cluster with GPUs, install with `gpu` too** (`./install.sh birds gpu`), so TensorFlow can use them; on JASMIN the installer adds it for you. On a cluster, Perch runs go to the GPUs and BirdNET runs get several CPUs (BirdNET can't use a GPU).
 
 **Keep it on the newest models:** `cehbio update` now and then.
 

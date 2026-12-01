@@ -24,6 +24,18 @@ BIRDNET_COLUMNS = ["source_key", "filename", "start_time", "end_time", "species_
 PERCH_COLUMNS = ["source_key", "filename", "start_time", "end_time", "species_name", "logit"]
 
 
+PERCH_GPU = "google/bird-vocalization-classifier/tensorFlow2/perch_v2"
+PERCH_CPU = "google/bird-vocalization-classifier/tensorFlow2/perch_v2_cpu"
+BIRDNET_CPUS = 8                   # BirdNET runs on CPUs (TensorFlow Lite) and uses several at once
+
+
+def perch_handle(params: dict, gpu: bool) -> str:
+    """Which Perch v2 to download: Google publishes the same model for GPUs and for CPUs (perch-hoplite
+    picks the same way), so results don't depend on which one ran."""
+    h = params.get("perch_kaggle_handle") or "auto"
+    return (PERCH_GPU if gpu else PERCH_CPU) if h == "auto" else h
+
+
 class Birds(Pipeline):
     name = "birds"
     title = "Birds with BirdNET or Perch (audible recordings)"
@@ -32,6 +44,12 @@ class Birds(Pipeline):
     extensions = (".wav", ".flac", ".mp3")
     key_field = "audio_keys"
     media = ("audio",)
+    def wants_gpu(self, params: dict) -> bool:
+        return str(params.get("model", "birdnet")).lower() == "perch"
+
+    def wants_cpus(self, params: dict) -> int:
+        return BIRDNET_CPUS if str(params.get("model", "birdnet")).lower() == "birdnet" else 1
+
     defaults = {
         "model": "birdnet",          # birdnet | perch
         # BirdNET
@@ -41,7 +59,7 @@ class Birds(Pipeline):
         "overlap": 0.0,
         # Perch
         "perch_model": "",           # folder with the Perch saved model; empty = download from Kaggle
-        "perch_kaggle_handle": "google/bird-vocalization-classifier/tensorFlow2/perch_v2_cpu",
+        "perch_kaggle_handle": "auto",     # auto: Google's GPU version of Perch v2 when TensorFlow sees a GPU, else the CPU one
         "hop_seconds": 5.0,          # step between windows; 5 = no overlap
         "logit_threshold": None,     # empty = report each window's top species; set a number to filter
         "top_n": 1,                  # species per window when no threshold is set
@@ -168,10 +186,16 @@ class Birds(Pipeline):
         import tensorflow as tf
 
         folder = params.get("perch_model")
+        gpu = bool(tf.config.list_physical_devices("GPU"))
+        if not gpu and (os.environ.get("CUDA_VISIBLE_DEVICES") or os.environ.get("SLURM_JOB_GPUS")):
+            print("WARNING: this job has a GPU but TensorFlow can't use it, so Perch runs on the CPU (slow). "
+                  "Reinstall with the gpu option:  ./install.sh birds gpu", flush=True)
+        self._device = "GPU" if gpu else "CPU"
         if not folder:
             require("kagglehub", self.extra)
             import kagglehub
-            folder = kagglehub.model_download(params["perch_kaggle_handle"])
+            self._handle = perch_handle(params, gpu)
+            folder = kagglehub.model_download(self._handle)
         folder = Path(folder)
         self._net = tf.saved_model.load(str(folder)).signatures["serving_default"]
         labels = next(iter(folder.rglob("labels.csv")), None)
@@ -247,6 +271,8 @@ class Birds(Pipeline):
         if slist is not None:
             det = flag_unlikely(det, slist, chunk)
         return ChunkResult(det, none, failed, {"perch_model": getattr(self, "_model_dir", ""),
+                                                "perch_kaggle_handle": getattr(self, "_handle", None),
+                                                "device": getattr(self, "_device", None),
                                                 "hop_seconds": params["hop_seconds"],
                                                 "logit_threshold": thr, "top_n": None if thr is not None else top_n,
                                                 "species_list": params.get("species_list") or None,

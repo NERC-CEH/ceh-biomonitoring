@@ -227,7 +227,7 @@ def cmd_run(args):
         _finished(runner.combine(s, p, place, dep), rp, dep)
         return
     gpu = True if args.gpu else False if args.cpu else None
-    script = slurm.write_job(s, p, place, dep, paths, rp.jobs, use_gpu=gpu)
+    script = slurm.write_job(s, p, place, dep, paths, rp.jobs, use_gpu=gpu, params=params)
     if args.dry_run:
         print(f"Job script written (not submitted): {script}\n")
         print(script.read_text())

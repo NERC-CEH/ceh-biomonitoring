@@ -18,6 +18,7 @@ The files are split into **parts** (also called chunks) of about 100 files each.
 
 - **On a laptop,** the parts run one after another. A line after each part says how far the run has got and how long is left.
 - **On a cluster with Slurm,** such as JASMIN, `cehbio run` sends the parts to the cluster, up to 25 at a time. When the last part finishes, a small extra job joins the results together, so you don't have to remember to.
+- **GPU or CPU:** each part goes where its model runs fastest. **Images, bats (BatDetect2) and birds with Perch go to a GPU** (on JASMIN, ORCHID); **BirdNET can't use a GPU**, so its parts get several CPUs instead (8 on JASMIN, through the `high` queue). The run says which (`Cluster jobs: GPU, ...`). `--cpu` or `--gpu` overrides it. Machines without GPUs, such as Polar, run everything on CPUs.
 - `--here` runs on the machine you're on, even if a cluster is available.
 - `--dry-run` shows the job script without sending it.
 

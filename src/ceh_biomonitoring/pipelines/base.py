@@ -31,9 +31,17 @@ class Pipeline:
     key_field: str = "keys"        # field name in chunk JSONs (kept for older chunk files)
     output_name: str = "detections"  # what one output row is: e.g. detections
     media: tuple[str, ...] = ()      # which device media it accepts: ("audio",) or ("images",)
-    needs_gpu: bool = False
+    needs_gpu: bool = False        # sent to a GPU on a cluster (see wants_gpu)
     files_per_chunk: int | None = None   # None = the settings' chunking.files_per_chunk
     defaults: dict = {}
+
+    def wants_gpu(self, params: dict) -> bool:
+        """On a cluster: send these settings' jobs to a GPU? (e.g. Perch yes, BirdNET no)"""
+        return self.needs_gpu
+
+    def wants_cpus(self, params: dict) -> int:
+        """On a cluster, for CPU jobs: how many CPUs these settings can use at once."""
+        return 1
 
     def group_files(self, keys: list[str], device: dict | None = None,
                     timestamp_pattern: str | None = None) -> list[list[str]] | None:

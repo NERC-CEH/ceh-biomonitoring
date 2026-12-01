@@ -1,0 +1,40 @@
+"""Which cluster jobs each pipeline asks for: GPUs where its model can use one, several CPUs where it can't."""
+from __future__ import annotations
+
+import pytest
+
+from ceh_biomonitoring import pipelines, slurm
+from ceh_biomonitoring.pipelines import birds as B
+from ceh_biomonitoring.settings import Settings
+
+
+def _job(tmp_path, pipeline, params=None, profile="jasmin", use_gpu=None):
+    s = Settings.load(profile=profile, settings_file=tmp_path / "none.yml")
+    chunk = tmp_path / "c1.json"
+    chunk.write_text("{}")
+    script = slurm.write_job(s, pipelines.get(pipeline), "x", "dep1", [chunk], tmp_path / "jobs",
+                             use_gpu=use_gpu, params=params or {})
+    return script.read_text()
+
+
+@pytest.mark.parametrize("pipeline,params", [("bats", {}), ("images", {}), ("birds", {"model": "perch"})])
+def test_gpu_pipelines_go_to_orchid_on_jasmin(tmp_path, pipeline, params):
+    job = _job(tmp_path, pipeline, params)
+    assert "--partition=orchid" in job and "--gres=gpu:1" in job and "--qos=orchid" in job
+
+
+def test_birdnet_gets_several_cpus_on_jasmin(tmp_path):
+    job = _job(tmp_path, "birds", {"model": "birdnet"})
+    assert "--partition=standard" in job and "--qos=high" in job and "--cpus-per-task=8" in job
+    assert "gres" not in job
+
+
+def test_cpu_flag_and_machines_without_gpus(tmp_path):
+    job = _job(tmp_path, "bats", use_gpu=False)
+    assert "--partition=standard" in job and "--qos=standard" in job and "--cpus-per-task=1" in job
+    assert "gres" not in _job(tmp_path, "birds", {"model": "perch"}, profile="local")
+
+
+def test_perch_picks_googles_gpu_or_cpu_version():
+    assert B.perch_handle({}, gpu=True).endswith("/perch_v2") and B.perch_handle({}, gpu=False).endswith("/perch_v2_cpu")
+    assert B.perch_handle({"perch_kaggle_handle": "my/own/perch"}, gpu=True) == "my/own/perch"

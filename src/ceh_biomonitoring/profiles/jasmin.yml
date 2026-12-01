@@ -20,6 +20,9 @@ slurm:
   mem: 24G
   cpus: 1
   max_parallel: 25
+  multi_cpu:             # for jobs that use several CPUs (BirdNET): the high qos allows up to 96 per job
+    qos: high
+    cpus: 8
   gpu:                   # JASMIN's ORCHID GPU cluster (needs ORCHID access)
     partition: orchid
     account: orchid

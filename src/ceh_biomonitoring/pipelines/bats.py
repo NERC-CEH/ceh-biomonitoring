@@ -23,6 +23,7 @@ class BatDetect(Pipeline):
     name = "bats"
     title = "Bat calls with BatDetect2 (ultrasonic recordings)"
     extra = "bats"
+    needs_gpu = True               # BatDetect2 (PyTorch) uses the GPU by itself when the job has one
     data_type = "ultrasound_recordings"
     extensions = (".wav", ".flac")
     key_field = "audio_keys"

@@ -64,6 +64,14 @@ def _fresh_versions() -> dict:
         return {}
 
 
+def _has_dist(name: str) -> bool:
+    try:
+        metadata.version(name)
+        return True
+    except metadata.PackageNotFoundError:
+        return False
+
+
 def update(pull: bool = True, fetch_models: bool = True) -> None:
     from . import pipelines
     before = versions()
@@ -85,6 +93,9 @@ def update(pull: bool = True, fetch_models: bool = True) -> None:
 
     # 2. newest packages for the installed pipelines
     installed = [n for n, _, extra, ok, _ in pipelines.available() if ok and n in EXTRAS]
+    on_jasmin = "jasmin" in socket.getfqdn() or Path("/gws").is_dir()
+    if "birds" in installed and sys.platform.startswith("linux") and (on_jasmin or _has_dist("nvidia-cudnn-cu12")):
+        installed.append("gpu")              # keep TensorFlow's GPU build, so Perch can use GPUs
     extras = f"[{','.join(installed)}]" if installed else ""
     if core_dir:
         target = ["-e", f"{core_dir}{extras}"]
@@ -98,9 +109,9 @@ def update(pull: bool = True, fetch_models: bool = True) -> None:
     # 3. newest models, fetched now
     if fetch_models:
         if "birds" in installed:
-            print("Fetching the newest Perch model ...")
-            _run([sys.executable, "-c", "import kagglehub; from ceh_biomonitoring.pipelines.birds import Birds; "
-                  "print('  Perch:', kagglehub.model_download(Birds.defaults['perch_kaggle_handle']))"], env=env)
+            print("Fetching the newest Perch models (Google's GPU and CPU versions) ...")
+            _run([sys.executable, "-c", "import kagglehub; from ceh_biomonitoring.pipelines.birds import PERCH_GPU, PERCH_CPU; "
+                  "[print('  Perch:', kagglehub.model_download(h)) for h in (PERCH_GPU, PERCH_CPU)]"], env=env)
         if "images" in installed:
             print("Fetching the newest image models ...")
             _run([sys.executable, "-c", "from ceh_biomonitoring.update import fetch_image_models; fetch_image_models()"],

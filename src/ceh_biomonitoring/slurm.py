@@ -26,18 +26,26 @@ echo "[$(date -Is)] task ${{SLURM_ARRAY_TASK_ID}} -> $CHUNK on $(hostname)"
 
 
 def write_job(settings: Settings, pipeline: Pipeline, country: str, deployment: str,
-              chunk_jsons: list[Path], job_dir: Path, use_gpu: bool | None = None) -> Path:
+              chunk_jsons: list[Path], job_dir: Path, use_gpu: bool | None = None,
+              params: dict | None = None) -> Path:
     s = settings.get("slurm") or {}
-    gpu = pipeline.needs_gpu if use_gpu is None else use_gpu
+    params = params or {}
+    gpu = pipeline.wants_gpu(params) if use_gpu is None else use_gpu
     g = s.get("gpu") or {}
     if gpu and not g.get("partition"):
         print("No GPU partition on this machine: running on CPU (slower).", flush=True)
         gpu = False
+    cpus, qos = s.get("cpus"), (g.get("qos") if gpu else None) or s.get("qos")
+    many = s.get("multi_cpu") or {}             # e.g. JASMIN: the standard qos allows only 1 CPU per job
+    want = pipeline.wants_cpus(params)
+    if not gpu and want > int(cpus or 1) and many.get("cpus"):
+        cpus, qos = min(want, int(many["cpus"])), many.get("qos") or qos
+    print(f"Cluster jobs: {'GPU' if gpu else 'CPU'}, {cpus or 1} CPU{'s' if int(cpus or 1) != 1 else ''} each.", flush=True)
     opts = {
         "account": (g.get("account") if gpu else None) or s.get("account"),
         "partition": g.get("partition") if gpu else s.get("partition"),
-        "qos": (g.get("qos") if gpu else None) or s.get("qos"),
-        "time": s.get("time"), "mem": s.get("mem"), "cpus-per-task": s.get("cpus"),
+        "qos": qos,
+        "time": s.get("time"), "mem": s.get("mem"), "cpus-per-task": cpus,
         "gres": g.get("gres") if gpu else None,
     }
     sbatch_lines = "\n".join(f"#SBATCH --{k}={v}" for k, v in opts.items() if v not in (None, ""))
