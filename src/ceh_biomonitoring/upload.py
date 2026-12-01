@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import csv
 import getpass
+import sys
 import mimetypes
 import os
 import random
@@ -59,6 +60,7 @@ class UploadService:
         import requests
         self.url, self.http = url.rstrip("/") + "/", requests.Session()
         self.auth = {"username": username, "password": password}
+        self._deps = None                  # the deployments, once fetched by login()
 
     def _post(self, path: str, fields: dict):
         r = self.http.post(self.url + path, data={**fields, **self.auth}, timeout=300)
@@ -78,6 +80,8 @@ class UploadService:
             return r.text
 
     def deployments(self) -> list[dict]:
+        if self._deps is not None:
+            return list(self._deps)
         return self._post("get-deployments/", {})
 
     def exists(self, base: dict, filename: str) -> bool:
@@ -238,14 +242,54 @@ def saved_login(settings) -> dict:
         return {}
 
 
-def run(args, settings) -> None:
+REFUSED_HELP = ("Logins from before December 2026, including the old shared login, no longer work: each person "
+                "has their own. Check the username and password in the two emails from UKCEH (they're sent "
+                "separately), or ask UKCEH for a login.")
+
+
+def login(settings, check: bool = True) -> UploadService:
+    """The upload service, logged in: with the login saved on this computer (environment variables, then
+    the credentials file) or, if there isn't one, the one you type. With check, the login is tried at once;
+    a saved login that's refused says where it came from and lets you type your own instead."""
+    from .objectstore import credentials_path
     saved = saved_login(settings)
     url = saved.get("UPLOAD_URL") or settings.get("upload.url") or DEFAULT_URL
-    user = os.environ.get("CEHBIO_UPLOAD_USER") or saved.get("UKCEH_username") or _ask("Upload service username")
-    pw = (os.environ.get("CEHBIO_UPLOAD_PASSWORD") or saved.get("UKCEH_password")
-          or getpass.getpass("Upload service password (hidden): "))
+    env_user, env_pw = os.environ.get("CEHBIO_UPLOAD_USER"), os.environ.get("CEHBIO_UPLOAD_PASSWORD")
+    user, pw = env_user or saved.get("UKCEH_username"), env_pw or saved.get("UKCEH_password")
+    where = ("the CEHBIO_UPLOAD_USER and CEHBIO_UPLOAD_PASSWORD environment variables" if env_user or env_pw
+             else f"your credentials file ({credentials_path(settings)}: UKCEH_username, UKCEH_password)"
+             if user or pw else None)
+
+    def typed():
+        return _ask("Upload service username"), getpass.getpass("Upload service password (hidden): ")
+    if not user or not pw:
+        u, p = typed() if not user else (user, getpass.getpass("Upload service password (hidden): "))
+        user, pw = u, p
     svc = UploadService(url, user, pw)
+    if not check:
+        return svc
     print("Fetching the list of deployments...")
+    try:
+        svc._deps = svc.deployments()
+        return svc
+    except PermissionError:
+        pass
+    if where:
+        print(f"\nThe upload service didn't accept the login saved in {where}.\n{REFUSED_HELP}")
+        if sys.stdin.isatty() and _ask("Type your own login now instead? (y/n)", "y").lower().startswith("y"):
+            svc = UploadService(url, *typed())
+            try:
+                svc._deps = svc.deployments()
+                print(f"That worked. To stop being asked, replace the old login in {where}, or delete it.")
+                return svc
+            except PermissionError:
+                pass
+        raise SystemExit("\nThe upload service didn't accept that username or password. " + REFUSED_HELP)
+    raise SystemExit("\nThe upload service didn't accept that username or password. " + REFUSED_HELP)
+
+
+def run(args, settings) -> None:
+    svc = login(settings)
     deps = [d for d in svc.deployments() if d.get("status") == "active"]
     if not deps:
         print("Your login has no active deployments yet. Each login only sees the deployments UKCEH has given it.\n"

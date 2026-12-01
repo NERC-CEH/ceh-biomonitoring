@@ -19,12 +19,8 @@ from .upload import DEFAULT_URL, UploadService, _ask, _choose, saved_login
 
 
 def _service(settings) -> UploadService:
-    saved = saved_login(settings)
-    url = saved.get("UPLOAD_URL") or settings.get("upload.url") or DEFAULT_URL
-    user = os.environ.get("CEHBIO_UPLOAD_USER") or saved.get("UKCEH_username") or _ask("Upload service username")
-    pw = (os.environ.get("CEHBIO_UPLOAD_PASSWORD") or saved.get("UKCEH_password")
-          or getpass.getpass("Upload service password (hidden): "))
-    return UploadService(url, user, pw)
+    from .upload import login
+    return login(settings)
 
 
 def show(args, settings) -> None:

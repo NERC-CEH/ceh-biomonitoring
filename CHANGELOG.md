@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+**Uploading**
+- A saved upload login the service refuses (such as the old shared login) now says where it was saved (the credentials file, or the environment variables) and lets you type your own instead, rather than ending with an error trace. The same in `cehbio uploaded`, `cehbio deployments` and the R package.
+
 **Birds and bats on GPUs**
 - On a cluster, bats (BatDetect2) and birds with Perch now go to the GPUs (on JASMIN, ORCHID), like images. Before, they ran on CPUs, one per job on JASMIN. Perch uses Google's GPU version of Perch v2 when it has a GPU and the CPU version otherwise (the same model; which one ran is recorded). BirdNET can't use a GPU (it runs on TensorFlow Lite), so its jobs get 8 CPUs on JASMIN through the `high` queue instead of 1. `--cpu` and `--gpu` still override it. A new `gpu` install option gets TensorFlow's GPU build on Linux; the installer adds it on JASMIN.
 

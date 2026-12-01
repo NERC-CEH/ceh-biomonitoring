@@ -132,6 +132,11 @@ Big deployments take a while to list: the store sends 1,000 files at a time. `--
 
 ## Problems and questions
 
+**It says the upload service didn't accept my username or password.**
+- Logins from before December 2026, including the old shared login, no longer work: each person has their own. If you don't have one, email us for one.
+- If it didn't ask for your login, it used one saved on your computer, and it says where: the `UKCEH_username` and `UKCEH_password` lines in your credentials file, or the `CEHBIO_UPLOAD_USER` and `CEHBIO_UPLOAD_PASSWORD` settings. It offers to let you type your own instead. To stop it using the old one, put your own login in its place, or delete those lines.
+- Check you've copied the username and password exactly, from the two separate emails we sent.
+
 **Some files failed to upload.**
 This is usually a short break in the internet connection or the upload service. Run `cehbio upload` again with the same answers; only the failed files are retried. If they still fail a few hours later, email [alyduf@ceh.ac.uk](mailto:alyduf@ceh.ac.uk) and attach the upload log (see [Good to know](#good-to-know)).
 

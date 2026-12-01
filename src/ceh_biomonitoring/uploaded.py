@@ -17,13 +17,8 @@ TYPES = ["snapshot_images", "audible_recordings", "ultrasound_recordings", "terr
 
 
 def service(settings) -> UploadService:
-    import getpass
-    saved = saved_login(settings)
-    url = saved.get("UPLOAD_URL") or settings.get("upload.url") or DEFAULT_URL
-    user = os.environ.get("CEHBIO_UPLOAD_USER") or saved.get("UKCEH_username") or _ask("Upload service username")
-    pw = (os.environ.get("CEHBIO_UPLOAD_PASSWORD") or saved.get("UKCEH_password")
-          or getpass.getpass("Upload service password (hidden): "))
-    return UploadService(url, user, pw)
+    from .upload import login
+    return login(settings)
 
 
 def find_deployment(deps: list[dict], given: str) -> dict:

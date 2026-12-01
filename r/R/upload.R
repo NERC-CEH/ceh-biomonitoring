@@ -23,6 +23,11 @@
 
 .service <- function() {
   saved <- .saved_login()
+  from <- if (nzchar(Sys.getenv("CEHBIO_UPLOAD_USER")) || nzchar(Sys.getenv("CEHBIO_UPLOAD_PASSWORD"))) {
+    "the CEHBIO_UPLOAD_USER and CEHBIO_UPLOAD_PASSWORD environment variables"
+  } else if (!is.null(saved$UKCEH_username) || !is.null(saved$UKCEH_password)) {
+    paste0("your credentials file (", .credentials_file(), ": UKCEH_username, UKCEH_password)")
+  } else ""
   user <- Sys.getenv("CEHBIO_UPLOAD_USER")
   if (!nzchar(user)) user <- saved$UKCEH_username %||% ""
   if (!nzchar(user)) user <- .need_answer("Upload service username: ")
@@ -32,7 +37,7 @@
     if (!interactive()) stop("No upload password: set CEHBIO_UPLOAD_PASSWORD, or run this in an interactive R session.", call. = FALSE)
     pw <- .ask_secret("Upload service password (hidden):")
   }
-  list(url = sub("/?$", "/", saved$UPLOAD_URL %||% .UPLOAD_URL), user = user, pw = pw)
+  list(url = sub("/?$", "/", saved$UPLOAD_URL %||% .UPLOAD_URL), user = user, pw = pw, from = from)
 }
 
 .need_answer <- function(prompt, default = NULL) {
@@ -60,7 +65,13 @@
   r <- curl::curl_fetch_memory(paste0(svc$url, path), handle = h)
   txt <- rawToChar(r$content)
   Encoding(txt) <- "UTF-8"
-  if (r$status_code == 401) stop("The upload service did not accept your username or password.", call. = FALSE)
+  if (r$status_code == 401) {
+    stop("The upload service did not accept your username or password",
+         if (nzchar(svc$from %||% "")) paste0(" (the login saved in ", svc$from, ")"),
+         ". Logins from before December 2026, including the old shared login, no longer work: each person has ",
+         "their own. Check the two emails from UKCEH (the username and password come separately), or ask UKCEH ",
+         "for a login.", call. = FALSE)
+  }
   if (r$status_code %in% c(403, 422)) {
     why <- tryCatch(jsonlite::fromJSON(txt)$detail, error = function(e) NULL)
     stop(structure(class = c("cehbio_refused", "error", "condition"),
