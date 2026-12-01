@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+**Easier for newcomers**
+- `cehbio` on its own says where to start. A pipeline that isn't installed says how to add it on this computer (Windows, Mac/Linux or R) instead of ending with an error trace. `moths`, `insects` and `photos` mean the images pipeline. `cehbio check` no longer reports a PROBLEM about the object store to people who don't use one, and says how to add a pipeline.
+
 **Reports cite the toolkit**
 - The reports' "Please cite" list starts with the toolkit itself (as in CITATION.cff, with the version that made the report), then the models.
 

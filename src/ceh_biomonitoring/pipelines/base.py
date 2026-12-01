@@ -65,11 +65,21 @@ class Pipeline:
         raise NotImplementedError
 
 
+class NotInstalled(ImportError):
+    """A pipeline (or other part) whose packages aren't installed: said plainly, without a traceback."""
+
+
+def install_hint(extra: str) -> str:
+    import sys
+    if sys.platform.startswith("win"):
+        return (f"  - Double-click install-windows.bat (in the toolkit folder you downloaded) and type:  {extra}\n"
+                f'  - or, in R:  cehbio::cehbio_install("{extra}")')
+    return f'  - In the toolkit folder:  ./install.sh {extra}\n  - or, in R:  cehbio::cehbio_install("{extra}")'
+
+
 def require(module: str, extra: str) -> None:
     """Check a package is installed *without importing it* (importing TensorFlow/PyTorch takes ~20 s)."""
     import importlib.util
     if importlib.util.find_spec(module) is None:
-        raise ImportError(
-            f"This pipeline needs extra packages. Install them with:\n"
-            f'    ./install.sh {extra}      (or: pip install -e ".[{extra}]")\n(missing: {module})'
-        )
+        raise NotInstalled(f"This needs the '{extra}' part of the toolkit, which isn't installed yet. To add it:\n"
+                           f"{install_hint(extra)}\nThen open a new terminal and try again. (Missing: {module})")

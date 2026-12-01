@@ -100,17 +100,42 @@ def cmd_check(args):
         print("  NOTE: this is the old default folder, inside ~/ceh-biomonitoring (where the code often is). "
               "`cehbio tidy` moves it to ~/ceh-biomonitoring-results.")
     print(f"Temporary files : {s.tmp_root}")
-    print(f"Slurm           : {'yes' if s.get('slurm.enabled') else 'no (chunks run on this machine)'}")
+    print(f"Cluster (Slurm) : {'yes: big jobs are sent to the cluster' if s.get('slurm.enabled') else 'no: runs on this computer'}")
     if s.get("slurm.enabled") and not s.get("slurm.account") and s.profile == "jasmin":
         print(f"  NOTE: set your JASMIN Slurm account in {USER_SETTINGS}:\n        slurm:\n          account: <your account>")
     if "scratch" in str(s.outputs_root):
         print(f"  NOTE: results are going to scratch, which JASMIN clears. Set outputs_root in {USER_SETTINGS}.")
     print(f"Credentials     : {objectstore.credentials_path(s)}")
     ok, msg = objectstore.check_access(s, args.bucket)
-    print(f"Object store    : {'OK, ' if ok else 'PROBLEM: '}{msg}")
+    used = bool(args.bucket) or _object_store_set_up(s)
+    if ok:
+        print(f"Object store    : OK, {msg}")
+    elif used:
+        print(f"Object store    : PROBLEM: {msg}")
+    else:
+        print("Object store    : not set up (only needed if your data are in an object store such as JASMIN's)")
+    missing = []
     for name, title, extra, inst, _ in pipelines.available():
         print(f"Pipeline {name:7s}: {'installed' if inst else 'not installed'}")
-    sys.exit(0 if ok else 1)
+        if not inst:
+            missing.append(extra)
+    if missing:
+        from .pipelines.base import install_hint
+        print(f"\nTo add a pipeline (e.g. {missing[0]}):\n{install_hint(missing[0])}")
+    sys.exit(0 if ok or not used else 1)
+
+
+def _object_store_set_up(s) -> bool:
+    """Has this person set up an object-store key (in the credentials file or the environment)?"""
+    import json
+    import os
+    if os.environ.get("AWS_ACCESS_KEY_ID"):
+        return True
+    try:
+        creds = json.loads(objectstore.credentials_path(s).read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return False
+    return bool(creds.get("AWS_ACCESS_KEY_ID") or creds.get("AWS_SECRET_ACCESS_KEY"))
 
 
 def _where(s, args, need_source: bool = True) -> dict:
@@ -498,9 +523,38 @@ def build_parser() -> argparse.ArgumentParser:
     return ap
 
 
+START = """UKCEH biomonitoring toolkit ({version})
+
+Where to start:
+  cehbio check                    is everything set up? where do results go?
+  cehbio examples run birds       try it on example data (or bats, images)
+  cehbio run birds --folder E:/my_recordings --project my-woods --deployment wood-1 --max-files 20
+  cehbio status                   how far every run has got
+  cehbio upload                   send recordings or photos to UKCEH
+
+Step by step, from install to report:
+  https://github.com/NERC-CEH/ceh-biomonitoring/blob/main/docs/walkthroughs/README.md
+
+Every command:  cehbio --help        One command in detail:  cehbio run --help"""
+
+
 def main(argv: list[str] | None = None) -> None:
+    import sys as _sys
+    argv = _sys.argv[1:] if argv is None else argv
+    if not argv:
+        try:
+            from importlib.metadata import version
+            v = version("ceh-biomonitoring")
+        except Exception:  # noqa: BLE001
+            v = "?"
+        print(START.format(version=v))
+        return
     args = build_parser().parse_args(argv)
-    args.func(args)
+    from .pipelines.base import NotInstalled
+    try:
+        args.func(args)
+    except NotInstalled as e:
+        raise SystemExit(str(e)) from None
 
 
 if __name__ == "__main__":

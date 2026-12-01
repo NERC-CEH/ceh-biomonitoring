@@ -29,10 +29,16 @@ def registry() -> dict[str, str]:
     return out
 
 
+ALIASES = {"moths": "images", "moth": "images", "insects": "images", "photos": "images", "light-trap": "images",
+           "bird": "birds", "bat": "bats"}
+
+
 def get(name: str) -> Pipeline:
     reg = registry()
+    name = ALIASES.get(str(name).lower(), str(name).lower())
     if name not in reg:
-        raise SystemExit(f"Unknown pipeline '{name}'. Available: {', '.join(sorted(reg))}")
+        raise SystemExit(f"Unknown pipeline '{name}'. Choose one of: {', '.join(sorted(reg))} "
+                         "(moths and other insects in light-trap photos are 'images').")
     module, cls = reg[name].split(":")
     return getattr(importlib.import_module(module), cls)()
 
