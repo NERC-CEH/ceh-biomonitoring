@@ -2,9 +2,18 @@
 
 Tools from the UK Centre for Ecology & Hydrology (UKCEH) for monitoring wildlife with automated recorders and light traps: find birds, bats and moths in your recordings and photos, have the results checked by experts, and turn them into tables, reports and videos. On a laptop, on JASMIN or on another computing cluster, in Python or in R.
 
-**Sending data to UKCEH for a project?** You only need [Setting up your sites](docs/setting-up-sites.md) and the [Upload guide](docs/upload-guide.md).
+## Which are you?
 
-**Analysing your own data?** [Install](#install), then follow [Start here](#start-here).
+| I want to... | Read this, and nothing else to start |
+|---|---|
+| **send my recordings or photos to UKCEH** for a project | [Setting up your sites](docs/setting-up-sites.md), then the [Upload guide](docs/upload-guide.md) |
+| **find the birds in my recordings** | the [birds walkthrough](docs/walkthroughs/birds.md): install to report, step by step |
+| **find the bats in my recordings** | the [bats walkthrough](docs/walkthroughs/bats.md) |
+| **find the moths in my light-trap photos** | the [moths walkthrough](docs/walkthroughs/moths.md) |
+| **use it from R** | [Using the toolkit from R](docs/r.md) |
+| **see everything it can do** | read on |
+
+New to the command line? The walkthroughs say exactly what to type, and `cehbio` on its own says where to start. Words like *deployment* and *project* are explained in [Words used in the guides](#words-used-in-the-guides).
 
 ## Contents
 
@@ -94,7 +103,7 @@ UKCEH also offers further analysis as a service: regional species lists, noise f
 
 Nothing to install first: no Miniforge, conda or admin rights. The installer fetches everything itself and keeps it in one folder of its own. It gets Python 3.11 and the packages through a small program called [uv](https://docs.astral.sh/uv).
 
-**Windows:** download this repository (green **Code** button, then **Download ZIP**), unzip it, and double-click **`install-windows.bat`**. Type what you want (e.g. `bats`, `birds bats`, `videos` or `all`) and press Enter.
+**Windows:** download this repository (green **Code** button, then **Download ZIP**), unzip it, and double-click **`install-windows.bat`**. It shows a menu: type the numbers of what you want (e.g. `1 2` for birds and bats, or `6` for everything) and press Enter.
 
 **Mac, Linux or JASMIN:**
 

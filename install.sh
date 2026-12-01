@@ -8,6 +8,7 @@
 #   ./install.sh birds bats       birds + bats
 #   ./install.sh videos           videos of nights and soundscapes (add to any of the above)
 #   ./install.sh all              everything
+#   ./install.sh moths            the same as images (light-trap photos)
 #   ./install.sh birds gpu        birds, with TensorFlow that can use a GPU (Linux; added for you on JASMIN)
 #   ./install.sh                  just the core and reports (add pipelines later the same way)
 #   ./install.sh --conda bats     the old way, into a conda environment called ceh-biomonitoring
@@ -19,6 +20,16 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 USE_CONDA=0
 [[ "${1:-}" == "--conda" ]] && { USE_CONDA=1; shift; }
+# everyday names for the pipelines, as the Windows installer takes them
+WANT=()
+for p in "$@"; do
+  case "$(echo "$p" | tr '[:upper:]' '[:lower:]')" in
+    moths|moth|insects|photos) WANT+=(images) ;;
+    bird) WANT+=(birds) ;;  bat) WANT+=(bats) ;;  video) WANT+=(videos) ;;  everything) WANT+=(all) ;;
+    *) WANT+=("$p") ;;
+  esac
+done
+set -- "${WANT[@]+"${WANT[@]}"}"
 EXTRAS="$(IFS=,; echo "reports${*:+,$*}")"
 # On JASMIN, birds jobs with Perch go to the ORCHID GPUs: TensorFlow needs its GPU build for that.
 if [[ ( -d /gws || "$(hostname -f 2>/dev/null)" == *jasmin* ) && ",$EXTRAS," =~ ,(birds|all), && ",$EXTRAS," != *,gpu,* ]]; then

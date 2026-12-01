@@ -14,8 +14,15 @@ $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 
 $Known = "birds", "bats", "images", "validation", "reports", "videos", "all"
-$Pipelines = @($Pipelines | ForEach-Object { $_ -split "[ ,]+" } | Where-Object { $_ })
-foreach ($p in $Pipelines) { if ($Known -notcontains $p) { throw "Unknown pipeline '$p'. Choose from: $($Known -join ', ')" } }
+# the installer's menu numbers, and everyday names, mean these
+$Names = @{ "1" = "birds"; "2" = "bats"; "3" = "images"; "4" = "validation"; "5" = "videos"; "6" = "all";
+            "bird" = "birds"; "bat" = "bats"; "moths" = "images"; "moth" = "images"; "insects" = "images";
+            "photos" = "images"; "expert" = "validation"; "checks" = "validation"; "video" = "videos"; "everything" = "all" }
+$Pipelines = @($Pipelines | ForEach-Object { $_ -split "[ ,]+" } | Where-Object { $_ } |
+               ForEach-Object { $k = $_.ToLower(); if ($Names.ContainsKey($k)) { $Names[$k] } else { $k } })
+foreach ($p in $Pipelines) {
+    if ($Known -notcontains $p) { throw "Unknown choice '$p'. Use the menu's numbers (1-6), or: $($Known -join ', ')" }
+}
 $Extras = (@("reports") + $Pipelines | Select-Object -Unique) -join ","
 
 $Home_ = if ($env:CEHBIO_HOME) { $env:CEHBIO_HOME } else { Join-Path $env:LOCALAPPDATA "ceh-biomonitoring" }

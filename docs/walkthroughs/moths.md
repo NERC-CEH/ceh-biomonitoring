@@ -6,11 +6,7 @@ This takes one light trap's photos through the whole toolkit: install, a species
 
 ## 1. Install (once)
 
-**Windows:** download the toolkit from [github.com/NERC-CEH/ceh-biomonitoring](https://github.com/NERC-CEH/ceh-biomonitoring) (green **Code** button, then **Download ZIP**), unzip it, and double-click **`install-windows.bat`**. When it asks which pipelines, type:
-
-```
-images validation videos
-```
+**Windows:** download the toolkit from [github.com/NERC-CEH/ceh-biomonitoring](https://github.com/NERC-CEH/ceh-biomonitoring) (green **Code** button, then **Download ZIP**), unzip it, and double-click **`install-windows.bat`**. It shows a menu: type `3 4 5` (moths, expert checks and videos) and press Enter.
 
 **Mac or Linux:**
 
@@ -28,6 +24,16 @@ Then open a **new** terminal window and check:
 cehbio check          # where your results will go, and anything missing
 cehbio pipelines      # images should be listed
 cehbio models         # the models, and which regions have a moth species model
+```
+
+You should see something like this (your own folder, and `installed` next to images):
+
+```
+Machine profile : local
+Results folder  : C:\Users\you\ceh-biomonitoring-results
+Cluster (Slurm) : no: runs on this computer
+Object store    : not set up (only needed if your data are in an object store such as JASMIN's)
+Pipeline images : installed
 ```
 
 A GPU makes it much faster, but a laptop is fine for a few nights. Later, `cehbio update` gets the newest code and models.
@@ -142,6 +148,10 @@ The answers are in `3_answers/`, next to what the model said. To label every ins
 ```bash
 cehbio report images --project farm1 --sites sites.csv
 ```
+
+![The top of a deployment's report: a warning that the names are suggestions, the summary, and when the device was working](../images/report-example.png)
+
+*The top of a report (here a light trap's; bird and bat reports have the same sections).*
 
 One page per deployment and one for the project, in `ceh-biomonitoring-results/images/farm1/report/`: the nights the trap was working, insects per hour with each night's weather and the moon, the insect groups, the most recorded species (as tracks), and how it was done. Add `--format html docx pdf` for Word and PDF too. **The moth species models are non-commercial only** (CC BY-NC 4.0): for commercial work, add `--use commercial` and see the [licences](../../README.md#models-licences-and-acknowledgements). The tables behind it (`cehbio report-data images ...`) open in Excel, and work with [EntoInsights](https://github.com/AMI-system/EntoInsights) in R. More: [Reporting](../reporting.md).
 

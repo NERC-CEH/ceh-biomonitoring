@@ -3,7 +3,7 @@
 ## Unreleased
 
 **Easier for newcomers**
-- `cehbio` on its own says where to start. A pipeline that isn't installed says how to add it on this computer (Windows, Mac/Linux or R) instead of ending with an error trace. `moths`, `insects` and `photos` mean the images pipeline. `cehbio check` no longer reports a PROBLEM about the object store to people who don't use one, and says how to add a pipeline.
+- The Windows installer shows a numbered menu (1 birds, 2 bats, 3 moths, 4 expert checks, 5 videos, 6 everything); both installers also take everyday names such as `moths`. The README starts with "Which are you?", pointing each kind of user to the one page they need. The walkthroughs show what `cehbio check` should say and a picture of a report. A species list with fewer than 30 species says how to get a fuller one. `cehbio` on its own says where to start. A pipeline that isn't installed says how to add it on this computer (Windows, Mac/Linux or R) instead of ending with an error trace. `moths`, `insects` and `photos` mean the images pipeline. `cehbio check` no longer reports a PROBLEM about the object store to people who don't use one, and says how to add a pipeline.
 
 **Reports cite the toolkit**
 - The reports' "Please cite" list starts with the toolkit itself (as in CITATION.cff, with the version that made the report), then the models.

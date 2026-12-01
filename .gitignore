@@ -65,3 +65,7 @@ ultrasonic/batdetect_ultrasonic/tmp/*
 .Rhistory
 .RData
 .Rproj.user/
+
+# pictures for the guides
+!docs/images/
+!docs/images/*.png

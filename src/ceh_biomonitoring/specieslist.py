@@ -24,6 +24,7 @@ from .validation import gbif
 
 GROUPS = {"birds": "Aves", "bats": "Chiroptera", "moths": "Lepidoptera"}
 FEW = gbif.FEW_RECORDS
+SHORT = 30                    # fewer species than this: say the list is probably far from complete
 
 
 def area_counts(bb: "gbif.Backbone", area: dict, higher_key: int, since: int | None = None) -> dict[str, int] | None:
@@ -106,6 +107,10 @@ def run(args, settings) -> None:
     out_path.with_suffix(".json").write_text(json.dumps(about, indent=1), encoding="utf-8")
     print(f"{len(table)} species of {about['taxon']} with GBIF records {about['where']} -> {out_path}")
     print(f"  {about['few_records']} with fewer than {FEW} records (column 'check')")
+    if len(table) < SHORT:
+        print(f"\nOnly {len(table)} species: this place has few records on GBIF, so the list will miss many. Try "
+              + ("a bigger --radius-km (e.g. 50), the whole --country, " if args.lat is not None else "")
+              + "leaving out --since, and above all a published checklist for the region.")
     print(f"\nNOTE: {about['caution']}")
     print(f"Use it, once checked: cehbio run ... --set species_list={out_path}")
 

@@ -6,11 +6,7 @@ This takes one site's audible recordings through the whole toolkit: install, a s
 
 ## 1. Install (once)
 
-**Windows:** download the toolkit from [github.com/NERC-CEH/ceh-biomonitoring](https://github.com/NERC-CEH/ceh-biomonitoring) (green **Code** button, then **Download ZIP**), unzip it, and double-click **`install-windows.bat`**. When it asks which pipelines, type:
-
-```
-birds validation videos
-```
+**Windows:** download the toolkit from [github.com/NERC-CEH/ceh-biomonitoring](https://github.com/NERC-CEH/ceh-biomonitoring) (green **Code** button, then **Download ZIP**), unzip it, and double-click **`install-windows.bat`**. It shows a menu: type `1 4 5` (birds, expert checks and videos) and press Enter.
 
 **Mac or Linux:**
 
@@ -27,6 +23,16 @@ Then open a **new** terminal window and check:
 ```bash
 cehbio check          # where your results will go, and anything missing
 cehbio pipelines      # birds should be listed
+```
+
+You should see something like this (your own folder, and `installed` next to birds):
+
+```
+Machine profile : local
+Results folder  : C:\Users\you\ceh-biomonitoring-results
+Cluster (Slurm) : no: runs on this computer
+Object store    : not set up (only needed if your data are in an object store such as JASMIN's)
+Pipeline birds  : installed
 ```
 
 Later, `cehbio update` gets the newest code and models.
@@ -133,6 +139,10 @@ The answers are in `3_answers/`, next to what the model said. More: [Manual vali
 ```bash
 cehbio report birds --project my-woods --sites sites.csv
 ```
+
+![The top of a deployment's report: a warning that the names are suggestions, the summary, and when the device was working](../images/report-example.png)
+
+*The top of a report (here a light trap's; bird and bat reports have the same sections).*
 
 One page per deployment and one for the project, in `ceh-biomonitoring-results/birds/my-woods/report/`: when the recorder was working, activity per hour with the weather, the most recorded species, and how it was done. Add `--format html docx pdf` for Word and PDF too. For commercial work, add `--use commercial`: the weather and licence checks follow. The tables behind it (`cehbio report-data birds ...`) open in Excel. More: [Reporting](../reporting.md).
 
