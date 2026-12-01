@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+**Reports cite the toolkit**
+- The reports' "Please cite" list starts with the toolkit itself (as in CITATION.cff, with the version that made the report), then the models.
+
 **Plain reports**
 - The summary reports, charts and videos now use a plain style: dark grey on white, the computer's own font, and a colour-blind-safe palette (Okabe and Ito), with no organisation's branding. An organisation's package can give its own style (`options(cehbio.report_style = ...)` in R).
 

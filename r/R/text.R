@@ -77,6 +77,15 @@
   out
 }
 
+# The toolkit itself, as in CITATION.cff and the Python report (reporting/text.py: TOOLKIT_CITATION)
+.TOOLKIT_CITATION <- paste0("Duffy, A. and UKCEH Biomonitoring (%s). ceh-biomonitoring: biodiversity monitoring pipelines ",
+                            "from UKCEH (version %s). https://github.com/NERC-CEH/ceh-biomonitoring")
+.toolkit_citation <- function(version, made_at = "") {
+  year <- substr(as.character(made_at %||% ""), 1, 4)
+  if (!grepl("^[0-9]{4}$", year)) year <- "2026"
+  sprintf(.TOOLKIT_CITATION, year, if (is.null(version) || !nzchar(version)) "unknown" else version)
+}
+
 .citations <- function(names, pipeline) {
   text <- paste(tolower(paste(names, collapse = " ")), pipeline)
   picked <- .CITATIONS[vapply(names(.CITATIONS), function(k) grepl(k, text, fixed = TRUE), TRUE)]
@@ -147,7 +156,7 @@
               else "No weather was added.",
     moon = paste("How full the moon was, and how long it was above the horizon while the device worked, are worked out",
                  "from astronomical formulas."),
-    models = I(names_), citations = I(.citations(names_, pipe)), notes = I(about$notes %||% character()),
+    models = I(names_), citations = I(c(.toolkit_citation(about$toolkit_version, about$made_at), .citations(names_, pipe))), notes = I(about$notes %||% character()),
     made_with = paste0("Made with the ceh-biomonitoring toolkit, version ", about$toolkit_version, ", on ",
                        .long_date(substr(about$made_at, 1, 10)), "."))
   list(pipeline = pipe, project = about$project, labels = g, deployments = lapply(per, I), project_summary = I(proj),

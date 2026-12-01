@@ -16,7 +16,7 @@ Both write one self-contained HTML page per deployment, and one for the project,
 - a summary: nights and hours working, individuals, species, and plain-language headlines;
 - when the device was working, and activity per hour, with the night's temperature in its own chart below;
 - what was recorded: insect groups (images), and the 20 most often recorded species, with a table and the full list to download;
-- how it was done: the method, what an individual is, the night, the weather source and its credit, the models used and what to cite, and any assumptions.
+- how it was done: the method, what an individual is, the night, the weather source and its credit, the models used and what to cite (the toolkit itself first, with its version), and any assumptions.
 
 The reports never show the user or computer names kept in the run records. Add `--refresh` (Python) or `refresh = TRUE` (R) after new results, to remake the tables first.
 

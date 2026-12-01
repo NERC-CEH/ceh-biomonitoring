@@ -83,6 +83,17 @@ def model_names(models) -> list[str]:
     return out
 
 
+# The toolkit itself, as in CITATION.cff (keep the two the same; R: .TOOLKIT_CITATION in r/R/text.R)
+TOOLKIT_CITATION = ("Duffy, A. and UKCEH Biomonitoring ({year}). ceh-biomonitoring: biodiversity monitoring pipelines "
+                    "from UKCEH (version {version}). https://github.com/NERC-CEH/ceh-biomonitoring")
+
+
+def toolkit_citation(version, made_at: str = "") -> str:
+    """How to cite the toolkit, with the version that made the report and that year."""
+    year = str(made_at)[:4] if str(made_at)[:4].isdigit() else "2026"
+    return TOOLKIT_CITATION.format(year=year, version=version or "unknown")
+
+
 def citations(names: list[str], pipeline: str) -> list[str]:
     text = " ".join(names).lower() + " " + pipeline
     picked = [c for key, c in CITATIONS if key in text]
@@ -152,7 +163,7 @@ def build(tables: dict, about: dict) -> dict:
         "moon": "How full the moon was, and how long it was above the horizon while the device worked, are worked out "
                 "from astronomical formulas.",
         "models": names,
-        "citations": citations(names, pipe),
+        "citations": [toolkit_citation(about.get("toolkit_version"), about.get("made_at", ""))] + citations(names, pipe),
         "notes": about.get("notes", []),
         "made_with": f"Made with the ceh-biomonitoring toolkit, version {about.get('toolkit_version')}, on "
                      f"{_date(about.get('made_at', '')[:10])}.",
