@@ -31,7 +31,7 @@ commercial project? Asked if not given, then remembered)}
 \item{formats}{any of "html", "docx" (Word) and "pdf". PDF uses Quarto's own engine (Typst); where
 that's blocked (some managed laptops block it), the Word version is converted by Word or LibreOffice}
 
-\item{reference_doc}{a Word file whose styles the Word report uses (e.g. a UKCEH template)}
+\item{reference_doc}{a Word file whose styles the Word report uses (e.g. your organisation's template)}
 }
 \value{
 the report files, invisibly

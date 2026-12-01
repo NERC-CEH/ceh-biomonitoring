@@ -15,19 +15,20 @@ from pathlib import Path
 
 import pandas as pd
 
-# UKCEH house style (the same colours and font as UKCEH's other report templates)
-STYLE = {"font": "Arial", "ink": "#000000", "ink_2": "#4d4d4d", "grid": "#e3e3e3", "surface": "#ffffff",
-         "mint": "#D6EAE6", "neutral": "#bdbdbd", "main": "#133b64",
-         "categorical": ["#133b64", "#f4c03d", "#477AE2", "#e76124", "#67ccea", "#7f1518", "#4db264", "#cfbcd5"]}
+# A plain style: dark grey on white, the computer's own sans-serif font, and a colour-blind-safe chart palette
+# (Okabe & Ito). "mint" is the light panel colour (the name is kept for older report data).
+STYLE = {"font": "sans", "ink": "#1a1a1a", "ink_2": "#555555", "grid": "#e5e5e5", "surface": "#ffffff",
+         "mint": "#f2f2f2", "neutral": "#bdbdbd", "main": "#333333",
+         "categorical": ["#0072B2", "#E69F00", "#009E73", "#D55E00", "#56B4E9", "#CC79A7", "#F0E442", "#000000"]}
 
 CSS = """
 :root{--ink:%(ink)s;--ink2:%(ink_2)s;--grid:%(grid)s;--mint:%(mint)s;--main:%(main)s}
-body{font-family:%(font)s,Helvetica,sans-serif;color:var(--ink);background:#fff;margin:0;line-height:1.5}
-header{background:var(--main);color:#fff;padding:28px 16px}
-header h1{margin:0 0 4px;font-size:28px}header p{margin:0;opacity:.9}
+body{font-family:system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;color:var(--ink);background:#fff;margin:0;line-height:1.5}
+header{border-bottom:1px solid var(--grid);padding:28px 16px}
+header h1{margin:0 0 4px;font-size:28px}header p{margin:0;color:var(--ink2)}
 main{max-width:1000px;margin:0 auto;padding:8px 16px 48px}
 h2{border-bottom:2px solid var(--mint);padding-bottom:4px;margin-top:36px}
-.note{background:#fff8e1;border-left:4px solid #f4c03d;padding:10px 14px;margin:16px 0}
+.note{background:#f7f7f7;border-left:4px solid #888888;padding:10px 14px;margin:16px 0}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:16px 0}
 .tile{background:var(--mint);padding:12px 14px;border-radius:6px}.tile b{display:block;font-size:26px}
 .tile span{color:var(--ink2);font-size:14px}
@@ -58,7 +59,7 @@ def _axes(w=9.5, h=3.2, rows=1, share=True):
     import logging
     import matplotlib.pyplot as plt
     logging.getLogger("matplotlib.font_manager").setLevel(logging.ERROR)   # Arial isn't on every server
-    plt.rcParams.update({"font.family": [STYLE["font"], "Liberation Sans", "DejaVu Sans"], "font.size": 10,
+    plt.rcParams.update({"font.family": ["sans-serif"], "font.size": 10,
                          "axes.edgecolor": STYLE["grid"], "axes.labelcolor": STYLE["ink_2"],
                          "xtick.color": STYLE["ink_2"], "ytick.color": STYLE["ink_2"],
                          "axes.spines.top": False, "axes.spines.right": False, "axes.grid": True,

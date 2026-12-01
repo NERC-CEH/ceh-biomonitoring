@@ -13,7 +13,7 @@
 #' @param refresh remake the tables first (after new results)
 #' @param formats any of "html", "docx" (Word) and "pdf". PDF uses Quarto's own engine (Typst); where
 #'   that's blocked (some managed laptops block it), the Word version is converted by Word or LibreOffice
-#' @param reference_doc a Word file whose styles the Word report uses (e.g. a UKCEH template)
+#' @param reference_doc a Word file whose styles the Word report uses (e.g. your organisation's template)
 #' @return the report files, invisibly
 #' @export
 cehbio_report <- function(pipeline, project, deployments = NULL, sites = NULL, use = NULL, weather = NULL,

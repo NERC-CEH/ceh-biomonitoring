@@ -168,7 +168,7 @@ def test_html_reports_are_made_and_never_name_the_user_or_machine(settings):
     for secret in ("secret-user", "secret-host"):
         assert secret not in page
     t = json.loads((files[0].parent / "data" / "text.json").read_text())
-    assert t["style"]["main"] == "#133b64" and t["deployments"]["trap-1"][0].startswith("The light trap worked")
+    assert t["style"]["main"] == "#333333" and t["deployments"]["trap-1"][0].startswith("The light trap worked")
 
 
 def test_word_reports_have_the_same_words_and_charts(settings):

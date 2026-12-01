@@ -2,7 +2,7 @@
 % Please edit documentation in R/plots.R
 \name{report_style}
 \alias{report_style}
-\title{The report style (font and UKCEH colours), from the report data}
+\title{The report style (font and colours)}
 \usage{
 report_style(data = NULL)
 }
@@ -10,5 +10,6 @@ report_style(data = NULL)
 \item{data}{the list from \code{read_report_data()}}
 }
 \description{
-The report style (font and UKCEH colours), from the report data
+The report data's own style (a plain one: dark grey on white, a colour-blind-safe palette), unless
+\code{options(cehbio.report_style = list(...))} gives another, e.g. an organisation's house style.
 }

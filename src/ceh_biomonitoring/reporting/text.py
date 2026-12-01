@@ -154,7 +154,7 @@ def build(tables: dict, about: dict) -> dict:
         "models": names,
         "citations": citations(names, pipe),
         "notes": about.get("notes", []),
-        "made_with": f"Made with the UKCEH ceh-biomonitoring toolkit, version {about.get('toolkit_version')}, on "
+        "made_with": f"Made with the ceh-biomonitoring toolkit, version {about.get('toolkit_version')}, on "
                      f"{_date(about.get('made_at', '')[:10])}.",
     }
     from .html import STYLE                      # colours and font, so the R report matches exactly

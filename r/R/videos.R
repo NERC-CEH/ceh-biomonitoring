@@ -3,8 +3,8 @@
 # (cehbio_install("videos") gets them); av carries ffmpeg's libraries inside R, so no ffmpeg program is
 # needed (managed laptops often block one).
 
-.V_NAVY <- "#133b64"
-.V_TRACK <- c("#f4c03d", "#67ccea", "#e76124", "#4db264", "#cfbcd5", "#477AE2", "#ffffff", "#ff8fa3")
+.V_NAVY <- "#222222"
+.V_TRACK <- c("#E69F00", "#56B4E9", "#009E73", "#F0E442", "#CC79A7", "#D55E00", "#ffffff", "#0072B2")
 .V_OTHER <- "#bdbdbd"
 .V_CAVEAT <- "Names are suggestions from computer models, not checked by an expert"
 .V_RANGES <- list(birds = c(0, 12000), bats = c(10000, 130000))

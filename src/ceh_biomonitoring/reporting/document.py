@@ -5,8 +5,8 @@ image files, then turned into Word (.docx) or PDF by Quarto. PDF uses Quarto's o
 LaTeX isn't needed. Quarto is one you have installed, or the toolkit downloads its own copy the first
 time (getquarto.py).
 
-A Word template can be given (--reference-doc): its styles (fonts, headings, colours) are used. The
-in-house plug-in uses this for the UKCEH report template.
+A Word template can be given (--reference-doc): its styles (fonts, headings, colours) are used, e.g. your
+organisation's own.
 """
 from __future__ import annotations
 

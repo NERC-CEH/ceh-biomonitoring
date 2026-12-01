@@ -8,9 +8,9 @@ from functools import lru_cache
 from PIL import ImageDraw, ImageFont
 
 # the reports' colours (reporting/html.py STYLE), brightest first so boxes stand out on photos
-TRACK_COLOURS = ["#f4c03d", "#67ccea", "#e76124", "#4db264", "#cfbcd5", "#477AE2", "#ffffff", "#ff8fa3"]
+TRACK_COLOURS = ["#E69F00", "#56B4E9", "#009E73", "#F0E442", "#CC79A7", "#D55E00", "#ffffff", "#0072B2"]
 OTHER_INSECT = "#bdbdbd"
-NAVY = "#133b64"
+NAVY = "#222222"               # the banner and background (dark grey)
 CAVEAT = "Names are suggestions from computer models, not checked by an expert"
 
 

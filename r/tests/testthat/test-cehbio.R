@@ -43,6 +43,7 @@ test_that("the charts are drawn in the report's colours", {
   g <- plot_groups(d, "trap-1")
   expect_setequal(as.character(g$data$label), c("Moths", "Diptera Brachycera"))
   expect_equal(report_style(d)$main, "#133b64")
+  withr_opt <- options(cehbio.report_style = list(main = "#123456")); expect_equal(report_style(d)$main, "#123456"); options(withr_opt)
 })
 
 test_that("options become command-line flags", {

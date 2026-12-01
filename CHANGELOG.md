@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+**Plain reports**
+- The summary reports, charts and videos now use a plain style: dark grey on white, the computer's own font, and a colour-blind-safe palette (Okabe and Ito), with no organisation's branding. An organisation's package can give its own style (`options(cehbio.report_style = ...)` in R).
+
 **Fixes found testing on JASMIN**
 - `install.sh` is executable again, so `./install.sh` works on Linux and Mac (it had lost the flag).
 - R: `cehbio_python()` gave the base Python instead of the toolkit's environment on Linux and Mac (it followed the environment's link), so R functions that run the Python toolkit failed there.

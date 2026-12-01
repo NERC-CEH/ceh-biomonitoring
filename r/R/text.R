@@ -39,9 +39,10 @@
                  "confidence, not a measure of how often it is right: a low score means it was unsure, and a name from",
                  "outside the region (the models know some species that don't live here) is a sign of that too.")
 
-.STYLE <- list(font = "Arial", ink = "#000000", ink_2 = "#4d4d4d", grid = "#e3e3e3", surface = "#ffffff",
-               mint = "#D6EAE6", neutral = "#bdbdbd", main = "#133b64",
-               categorical = c("#133b64", "#f4c03d", "#477AE2", "#e76124", "#67ccea", "#7f1518", "#4db264", "#cfbcd5"))
+# A plain style, as the Python report's (reporting/html.py): "mint" is the light panel colour
+.STYLE <- list(font = "sans", ink = "#1a1a1a", ink_2 = "#555555", grid = "#e5e5e5", surface = "#ffffff",
+               mint = "#f2f2f2", neutral = "#bdbdbd", main = "#333333",
+               categorical = c("#0072B2", "#E69F00", "#009E73", "#D55E00", "#56B4E9", "#CC79A7", "#F0E442", "#000000"))
 
 .MONTHS <- c("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
              "November", "December")
@@ -147,7 +148,7 @@
     moon = paste("How full the moon was, and how long it was above the horizon while the device worked, are worked out",
                  "from astronomical formulas."),
     models = I(names_), citations = I(.citations(names_, pipe)), notes = I(about$notes %||% character()),
-    made_with = paste0("Made with the UKCEH ceh-biomonitoring toolkit, version ", about$toolkit_version, ", on ",
+    made_with = paste0("Made with the ceh-biomonitoring toolkit, version ", about$toolkit_version, ", on ",
                        .long_date(substr(about$made_at, 1, 10)), "."))
   list(pipeline = pipe, project = about$project, labels = g, deployments = lapply(per, I), project_summary = I(proj),
        methods = methods, style = .STYLE)

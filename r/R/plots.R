@@ -1,15 +1,17 @@
 # The report's charts in ggplot2, in the same style and colours as the Python report (both take them
 # from the report data's text.json). One measure per chart: activity and temperature are separate panels.
 
-#' The report style (font and UKCEH colours), from the report data
+#' The report style (font and colours)
+#'
+#' The report data's own style (a plain one: dark grey on white, a colour-blind-safe palette), unless
+#' `options(cehbio.report_style = list(...))` gives another, e.g. an organisation's house style.
 #' @param data the list from `read_report_data()`
 #' @export
 report_style <- function(data = NULL) {
-  s <- if (!is.null(data) && length(data$text$style)) data$text$style else
-    list(font = "Arial", ink = "#000000", ink_2 = "#4d4d4d", grid = "#e3e3e3", mint = "#D6EAE6",
-         neutral = "#bdbdbd", main = "#133b64",
-         categorical = c("#133b64", "#f4c03d", "#477AE2", "#e76124", "#67ccea", "#7f1518", "#4db264", "#cfbcd5"))
-  s
+  own <- getOption("cehbio.report_style")
+  if (length(own)) return(own)
+  if (!is.null(data) && length(data$text$style)) return(data$text$style)
+  .STYLE
 }
 
 .theme <- function(s) {
