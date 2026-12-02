@@ -23,12 +23,12 @@ Nothing needs installing first, and you don't need administrator rights. The ins
 
 ### 1. Get the installer
 
-- **If UKCEH sent you the partner upload pack**, unzip it (right-click the `.zip`, then **Extract All**). The installer is in it.
-- **Otherwise**, go to [github.com/NERC-CEH/ceh-biomonitoring](https://github.com/NERC-CEH/ceh-biomonitoring), click the green **Code** button, then **Download ZIP**, and unzip it.
+- Go to [github.com/NERC-CEH/ceh-biomonitoring](https://github.com/NERC-CEH/ceh-biomonitoring), click the green **Code** button, then **Download ZIP**, and unzip it (right-click the `.zip`, then **Extract All**).
+- **If UKCEH sent you the partner upload pack** (a folder or a `.zip`), you can use that instead: unzip it the same way.
 
 ### 2. Run it
 
-- **Windows:** double-click **`install-windows.bat`**. If it asks which pipelines, just press **Enter**. If Windows says it protected your PC, click **More info**, then **Run anyway**.
+- **Windows:** double-click **`install-windows.bat`**. If it shows a menu of what to install, just press **Enter**: that installs the upload tool, which is all you need. If Windows says it protected your PC, click **More info**, then **Run anyway**.
 - **Mac or Linux:** open **Terminal**, type `bash ` (with a space after it), drag the file **`install.sh`** into the Terminal window, and press Enter.
 
 It takes a minute or two. When it says **Done**, close the window.
