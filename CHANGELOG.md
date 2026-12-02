@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+**Clearer `cehbio check`**
+- Folders and files that don't exist yet say so, and why that's fine: the results and temporary folders appear the first time you run something, and the credentials file is only needed for an upload login or object-store key.
+
 **Citing**
 - The toolkit has a DOI, [10.5281/zenodo.24730202](https://doi.org/10.5281/zenodo.24730202) (all versions, on Zenodo): it's in CITATION.cff, the README and every report's citation.
 

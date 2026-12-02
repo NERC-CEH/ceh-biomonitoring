@@ -94,18 +94,22 @@ def cmd_devices(args):
 def cmd_check(args):
     s = _settings(args)
     print(f"Machine profile : {s.profile}")
-    print(f"Settings file   : {USER_SETTINGS} ({'found' if USER_SETTINGS.exists() else 'not used'})")
-    print(f"Results folder  : {s.outputs_root}")
+    print(f"Settings file   : {USER_SETTINGS} ({'found' if USER_SETTINGS.exists() else 'not there: only needed to change the defaults'})")
+    later = "not made yet: it appears the first time you run something"
+    print(f"Results folder  : {s.outputs_root}" + ("" if Path(s.outputs_root).exists() else f"  ({later})"))
     if s.get("_old_default"):
         print("  NOTE: this is the old default folder, inside ~/ceh-biomonitoring (where the code often is). "
               "`cehbio tidy` moves it to ~/ceh-biomonitoring-results.")
-    print(f"Temporary files : {s.tmp_root}")
+    print(f"Temporary files : {s.tmp_root}" + ("" if Path(s.tmp_root).exists() else f"  ({later})"))
     print(f"Cluster (Slurm) : {'yes: big jobs are sent to the cluster' if s.get('slurm.enabled') else 'no: runs on this computer'}")
     if s.get("slurm.enabled") and not s.get("slurm.account") and s.profile == "jasmin":
         print(f"  NOTE: set your JASMIN Slurm account in {USER_SETTINGS}:\n        slurm:\n          account: <your account>")
     if "scratch" in str(s.outputs_root):
         print(f"  NOTE: results are going to scratch, which JASMIN clears. Set outputs_root in {USER_SETTINGS}.")
-    print(f"Credentials     : {objectstore.credentials_path(s)}")
+    cred = objectstore.credentials_path(s)
+    print(f"Credentials     : {cred}" + ("" if Path(cred).exists() else
+                                       "  (not there: only needed for an upload login or object-store key, "
+                                       "e.g. the file UKCEH sends you)"))
     ok, msg = objectstore.check_access(s, args.bucket)
     used = bool(args.bucket) or _object_store_set_up(s)
     if ok:
