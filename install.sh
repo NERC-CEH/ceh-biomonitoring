@@ -62,6 +62,8 @@ fi
 
 CEHBIO_HOME="${CEHBIO_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/ceh-biomonitoring}"
 mkdir -p "$CEHBIO_HOME/uv"
+# uv's download cache goes in the toolkit's own folder too, not the home folder (small quotas, e.g. JASMIN)
+export UV_CACHE_DIR="${UV_CACHE_DIR:-$CEHBIO_HOME/uv-cache}"
 export UV_PYTHON_INSTALL_DIR="$CEHBIO_HOME/python" UV_NO_MODIFY_PATH=1 UV_PYTHON_PREFERENCE=only-managed UV_LINK_MODE=copy
 
 UV="$CEHBIO_HOME/uv/uv"
@@ -98,6 +100,8 @@ else
   "$UV" pip install --python "$PY" --upgrade -e "$HERE[$EXTRAS]"
   "$PY" -m ceh_biomonitoring.reporting.getquarto >/dev/null || echo "(Quarto, for Word and PDF reports, will be fetched when first needed)"
 fi
+
+[[ -x "$UV" ]] && "$UV" cache prune --quiet 2>/dev/null || true     # the downloads aren't needed once installed
 
 # the `cehbio` command, for every new terminal
 BIN="$HOME/.local/bin"

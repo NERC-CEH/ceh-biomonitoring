@@ -31,6 +31,7 @@ $env:UV_PYTHON_INSTALL_DIR = Join-Path $Home_ "python"
 $env:UV_NO_MODIFY_PATH = "1"
 $env:UV_PYTHON_PREFERENCE = "only-managed"
 $env:UV_LINK_MODE = "copy"
+if (-not $env:UV_CACHE_DIR) { $env:UV_CACHE_DIR = Join-Path $Home_ "uv-cache" }   # downloads stay in the toolkit's folder
 $env:UV_NATIVE_TLS = "1"                       # Windows' own certificates: works behind organisation networks
 
 $Uv = Join-Path $Home_ "uv\uv.exe"
