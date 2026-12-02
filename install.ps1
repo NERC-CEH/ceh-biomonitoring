@@ -89,6 +89,8 @@ if (-not $env:CEHBIO_NO_COMMAND) {
     }
 }
 
+# the downloads aren't needed once installed: empty uv's cache (several GB)
+try { & $Uv cache clean --quiet | Out-Null } catch { }
 Write-Host ""
 if ($UploadOnly) {
     Write-Host "Done. The upload tool is installed."

@@ -101,7 +101,8 @@ else
   "$PY" -m ceh_biomonitoring.reporting.getquarto >/dev/null || echo "(Quarto, for Word and PDF reports, will be fetched when first needed)"
 fi
 
-[[ -x "$UV" ]] && "$UV" cache prune --quiet 2>/dev/null || true     # the downloads aren't needed once installed
+# the downloads aren't needed once installed (with GPU support they're over 10 GB): empty the cache
+[[ -x "$UV" ]] && "$UV" cache clean --quiet 2>/dev/null || true
 
 # the `cehbio` command, for every new terminal
 BIN="$HOME/.local/bin"
