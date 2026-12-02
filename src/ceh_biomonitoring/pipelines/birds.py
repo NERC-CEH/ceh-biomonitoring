@@ -188,8 +188,14 @@ class Birds(Pipeline):
         folder = params.get("perch_model")
         gpu = bool(tf.config.list_physical_devices("GPU"))
         if not gpu and (os.environ.get("CUDA_VISIBLE_DEVICES") or os.environ.get("SLURM_JOB_GPUS")):
-            print("WARNING: this job has a GPU but TensorFlow can't use it, so Perch runs on the CPU (slow). "
-                  "Reinstall with the gpu option:  ./install.sh birds gpu", flush=True)
+            import socket
+            if tf.test.is_built_with_cuda():
+                print(f"WARNING: this job was given a GPU on {socket.gethostname()}, but CUDA couldn't use it there, "
+                      "so Perch runs on the CPU (slower, same results). That node's GPU may have a problem: if it "
+                      "keeps happening on the same node, tell the cluster's helpdesk which one.", flush=True)
+            else:
+                print("WARNING: this job has a GPU but this TensorFlow can't use GPUs, so Perch runs on the CPU "
+                      "(slower, same results). Reinstall with the gpu option:  ./install.sh birds gpu", flush=True)
         self._device = "GPU" if gpu else "CPU"
         if not folder:
             require("kagglehub", self.extra)
