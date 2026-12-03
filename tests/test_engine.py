@@ -478,3 +478,12 @@ def test_clock_check_tells_utc_local_and_wrong_clocks():
     jumped = _trap_nights("UTC")
     jumped.iloc[len(jumped) // 2: len(jumped) // 2 + 30] += pd.Timedelta(hours=3)
     assert check(jumped, 51.60, -1.12, "Europe/London").get("jumps")
+
+
+def test_every_file_failed_is_failed_not_finished():
+    from ceh_biomonitoring import progress
+    i = {"n_chunks": 2, "complete": 2, "combined": True, "files_done": 10, "files_failed": 10,
+         "stopped": 0, "failed": 0, "slurm": {}, "running": 0}
+    assert progress._state(i).startswith("FAILED")
+    i["files_failed"] = 1
+    assert progress._state(i) == "finished"

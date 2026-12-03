@@ -126,6 +126,8 @@ Open them in R (`arrow::read_parquet()`) or Python (`pandas.read_parquet()`).
 
 **Count tracks, not crops.** A moth sitting on the sheet for an hour is in many photos but is one track. **Use `track_species`**, the species from all of a track's photos, rather than each photo's own guess: the same moth can get different names in different photos (a new pose, blur, wings half open). A low `track_species_agreement` means the model was unsure about that insect: check it, or report it at genus or family. More: [Images](../images.md#results).
 
+**Species scores are often too sure of themselves.** A score of 0.9 doesn't mean 9 in 10 such insects are that species. The model is most often wrong about species it saw few photos of while learning, species that look alike, worn or blurred moths, and insects that aren't moths at all. Have a sample checked by experts (step 7) before you report species, especially rare ones or ones seen only once.
+
 ## 7. Have them checked by experts
 
 Experts check a sample of the insects in [Mothbot](https://mothbot-classify.vercel.app), choosing names from a species list:
@@ -135,7 +137,7 @@ cehbio validate sample images --for site-lists ~/ceh-biomonitoring-results/image
 cehbio validate prepare --project farm1-moths --species-list lists/trap-1_moths.csv
 ```
 
-That chooses 3 insects per species (spread across the model's scores and across the season), plus some that aren't moths so the expert sees what was filtered out, and packs them for Mothbot, grouping similar crops so they're quicker to label. The packages are in `ceh-biomonitoring-results/labelling/images/farm1-moths/2_for_experts/`. Send them to the experts. When they come back, put them in `3_answers/returned/` and:
+That chooses 3 insects per species (spread across the model's scores and across the season), plus some that aren't moths so the expert sees what was filtered out, and packs them for Mothbot, grouping similar crops so they're quicker to label. Mothbot only searches scientific names; if your expert knows the moths by their common names, add `--common-names names.csv` (columns `common_name` and `scientific_name`) and each of those species can be found either way. `collect` turns the common names back into scientific names. The packages are in `ceh-biomonitoring-results/labelling/images/farm1-moths/2_for_experts/`. Send them to the experts. When they come back, put them in `3_answers/returned/` and:
 
 ```bash
 cehbio validate collect --project farm1-moths
@@ -174,6 +176,9 @@ Every photo of the night in order, insects boxed and named, tracks with trails; 
 | very slow | it's running on the CPU: fine for a few nights; for a season use a GPU or a cluster |
 | nights are split or merged wrongly | the clock: run `cehbio clock-check` and set `clock` in your sites file |
 | the same spot detected in every photo | make a mask (step 5) |
+| `WARNING: the ring light wasn't found` | usually only a few photos a night: cover the ring with a mask (step 5), or give its position ([Ring lights](../images.md#ring-lights-found-for-you-every-night)) |
+| it says `FAILED: every file failed` | the `error` column of `trap-1_files.csv` says why: fix that, then run again with `--redo` (finished parts would otherwise be kept) |
+| `NOTE: no C++ compiler` | nothing to do: it runs without one, a little slower |
 | a photo marked `photo_repaired` | its file ended early (an SD-card error): the missing part is grey, so check insects near it |
 | a run stopped | run the same command again: finished parts are kept |
 | anything else | `cehbio check`, then the [Help](../../README.md#help) section |

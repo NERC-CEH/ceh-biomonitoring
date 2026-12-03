@@ -47,6 +47,8 @@ cehbio run birds --folder E:/my_recordings --deployment wood-1 --set model=perch
 
 **Always check a sample of results by listening before trusting a cut-off for your sites.** Scores mean different things at different sites, and both models make mistakes, especially with insects, rain, wind and distant or overlapping calls.
 
+**Neither score is a probability.** BirdNET's `confidence` runs from 0 to 1 but isn't the chance a detection is right. Perch's `logit` is a raw score with no fixed scale: higher is surer, and that's all. A good cut-off for one species can be too low or too high for another, so check species separately, and listen to species with very few detections before reporting them: they're the most likely to be wrong.
+
 You can keep settings in a file and use `--config my_settings.yml`, e.g.:
 
 ```yaml

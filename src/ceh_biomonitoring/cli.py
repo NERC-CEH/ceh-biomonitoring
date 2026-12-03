@@ -239,6 +239,13 @@ def cmd_run(args):
     if rp.legacy:
         print(f"(This run is in the old folder layout, {rp.root}. `cehbio tidy` moves it.)")
     layout.readme_top(s)
+    if getattr(args, "redo", False):
+        cleared = 0
+        for f in rp.chunks.glob("*_summary.json"):
+            f.unlink()
+            cleared += 1
+        (rp.root / f"{rp.root.name}_qa.json").unlink(missing_ok=True)
+        print(f"Redoing every part ({cleared} earlier part{'s' if cleared != 1 else ''} will run again).")
     paths = _make_keys(s, p, place, dep, args, c, device)
     runner.save_run_params(s, p, place, dep, params)
     if not rp.legacy:
@@ -282,6 +289,11 @@ def cmd_run(args):
 
 def _finished(qa: dict, rp, dep: str) -> None:
     failed = qa.get("files_by_status", {}).get("failed", 0)
+    total = qa.get("files_expected", 0)
+    if total and failed >= total:
+        print(f"\nFAILED: every one of the {total:,} files failed, so there are no results. The 'error' column of "
+              f"{dep}_files.csv (in {rp.root}) says why. Fix that, then run the same command again with --redo.")
+        return
     print(f"\n{'Finished' if qa.get('complete') else 'NOT finished'}: {qa.get('files_expected', 0):,} files, "
           f"{qa.get('n_detections', 0):,} detections"
           + (f"; {failed:,} files couldn't be read (they're listed in {dep}_files.csv)" if failed else ""))
@@ -451,6 +463,8 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--dry-run", action="store_true", help="write the Slurm script but don't submit it")
     r.add_argument("--gpu", action="store_true", help="force a GPU job")
     r.add_argument("--cpu", action="store_true", help="force a CPU job")
+    r.add_argument("--redo", action="store_true",
+                   help="run every part again, even ones already finished (e.g. after every file failed)")
     r.add_argument("--keep-temp", action="store_true", help="keep downloaded files (debugging)")
     r.add_argument("--no-auto-combine", action="store_true",
                    help="on a cluster: don't join the results automatically when the last part finishes")

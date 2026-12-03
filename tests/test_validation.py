@@ -514,3 +514,56 @@ def test_gbif_country_lists_are_filtered_and_come_with_a_caution(monkeypatch):
     asked.clear()
     gbif.build([], country="Singapore")                     # no year range: a separate cache, asked again
     assert asked and "year" not in asked[0]
+
+
+# ------------------------------------------------------------------ common names
+def _names(tmp_path, rows):
+    f = tmp_path / "names.csv"
+    pd.DataFrame(rows).to_csv(f, index=False)
+    return str(f)
+
+
+def test_common_names_make_a_searchable_row_and_collect_turns_them_back(tmp_path):
+    pytest.importorskip("PIL")
+    from ceh_biomonitoring.validation import collect, gbif
+    from ceh_biomonitoring.validation.platforms import mothbot
+    names = _names(tmp_path, [{"common_name": "Large Yellow Underwing", "scientific_name": "Noctua pronuba"},
+                              {"common_name": "Common Rustic agg.", "scientific_name": "Mesapamea secalis agg.",
+                               "family": "Noctuidae"}])
+    sel = S.site_lists(U.image_units(photos(tmp_path, image_rows())), "images", per_species=2, noise=1)
+    mothbot.prepare(sel, tmp_path / "pkgs", cluster=False, keep_unzipped=True, round_date="2026-11-18",
+                    common_names=names)
+    pkg = tmp_path / "pkgs" / "dep1" / "2026-11-18_site-lists"
+    man = json.loads((pkg / "dataset.json").read_text())
+    t = pd.read_csv(pkg / man["species_lists"][0], sep="\t")
+    sci = t[t["taxonKey"] == 1794467].iloc[0]
+    assert sci["vernacularName"] == "Large Yellow Underwing"            # the scientific row is still there
+    row = t[t["scientificName"] == "Large Yellow Underwing (Noctua pronuba)"].iloc[0]
+    assert pd.isna(row["taxonKey"]) and row["genus"] == "Noctua"         # no key, so Mothbot can't merge it
+    assert {"Mesapamea secalis agg.", "Common Rustic agg. (Mesapamea secalis agg.)"} <= set(t["scientificName"])
+    assert t["scientificName"].is_unique and mothbot.check(pkg) == []
+    # the expert picks the common-name row (Mothbox Next v4 layout): collect gives the scientific name back
+    ids = [x["patch_id"] for x in mothbot.read_ndjson(pkg / "02_records" / "patches.ndjson")]
+    ans = [{"patchID": i, "identifierID": "jp", "identifierType": "human", "identifiedAt": 5,
+            "classificationType": "taxon", "label": "Large Yellow Underwing (Noctua pronuba)",
+            "taxon": {"scientificName": "Large Yellow Underwing (Noctua pronuba)", "taxonRank": "species"}}
+           for i in ids]
+    (pkg / "03_classifications" / "jp.ndjson").write_text("\n".join(json.dumps(a) for a in ans))
+    got = collect.mothbot(sel, [pkg])
+    assert len(got) == len(ids) and set(got["expert_label"]) == {"Noctua pronuba"}
+    assert set(got["expert_common_name"]) == {"Large Yellow Underwing"} and set(got["expert"]) == {"jp"}
+    assert gbif.split_common_name_label("Grey/Dark Dagger (Acronicta tridens/psi)") == ("Grey/Dark Dagger",
+                                                                                         "Acronicta tridens/psi")
+    assert gbif.split_common_name_label("Noctua pronuba") is None
+
+
+def test_common_names_must_point_at_one_species_and_can_be_turned_off(tmp_path):
+    from ceh_biomonitoring.validation import gbif
+    table = pd.DataFrame([{"taxonKey": 1, "scientificName": "Agrochola circellaris", "species": "Agrochola circellaris",
+                           "order": "Lepidoptera"}], columns=gbif.COLUMNS)
+    two = _names(tmp_path, [{"common_name": "Brick", "scientific_name": "Agrochola circellaris"},
+                            {"common_name": "brick", "scientific_name": "Sunira circellaris"}])
+    with pytest.raises(SystemExit, match="more than one species"):
+        gbif.add_common_names(table, two)
+    assert gbif.common_names_file(None, "Lepidoptera", "GB", "none") is None
+    assert gbif.common_names_file(None, "Lepidoptera", "GB", two) == two

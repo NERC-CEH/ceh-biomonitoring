@@ -7,6 +7,15 @@
 - `cehbio validate collect` turns labels picked from those entries back into the scientific name (`expert_label`), keeping the common name in `expert_common_name`.
 - `collect` now also reads answers saved by newer versions of Mothbot (Mothbox Next version 4: `patchID`, `identifierID`, `identifiedAt`). Before, it found none of them.
 
+**Moths: fixes from cluster runs**
+- On computers with no C++ compiler (many cluster nodes and laptops), every photo failed, because the insect detector asks PyTorch to compile some of its steps. It now notices, says so in a NOTE, and runs without compiling: the same results, a little slower.
+- A run where every file failed said "Finished". It now says `FAILED`, in `cehbio run` and `cehbio status`, and points to the `error` column of `<deployment>_files.csv`.
+- `cehbio run ... --redo` runs every part again, even ones already finished (e.g. after fixing whatever made every file fail).
+- If the ring light isn't found on any night (usually only a few photos a night), the run gives a WARNING and says how to cover it with a mask or give its position, instead of quietly keeping boxes on it. A night with no ring found no longer stops the results being joined.
+
+**What scores mean**
+- The bird and moth walkthroughs now say plainly that a score is not a chance of being right: BirdNET's `confidence` and moth species scores are often too sure, Perch's `logit` has no fixed scale, and a good cut-off for one species may not suit another. Listen to, or have experts check, a sample before trusting a cut-off, and check species seen only once or twice first.
+
 **Uploading on slow connections**
 - Files that fail (usually a dropped connection) are tried again by themselves at the end of the run, one at a time, before you're asked to run it again. The progress line says plainly how it's going ("100 of 6471 files: 92 uploaded, 8 to try again"), and if any still fail it says why and suggests `--parallel 2` for a patchy connection. The same in R.
 

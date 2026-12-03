@@ -105,6 +105,8 @@ Every photo records how many boxes were on the ring (`n_boxes_ring_light`). `--s
 
 The rules were set and checked by eye on UKCEH LepiSense deployments in 2026, where the ring was found directly on 182 of 185 nights. Look at the preview for your own units.
 
+**With only a few photos a night** (a short test, or a timer set to one photo an hour), the ring may not be found on any night. The run then says `WARNING: the ring light wasn't found` and boxes on it are kept. Cover it with a [mask](#masks-other-things-always-in-view) (circles work well, see below) or give its position with `--set ring_light=<file.json>`.
+
 ## Masks: other things always in view
 
 Anything else that is in every photo, such as part of the camera rig or a label, can be left out with a **mask**. It's a black-and-white image the same shape as your photos: **black = ignore, white = keep**. Make one per camera set-up. The easiest way:

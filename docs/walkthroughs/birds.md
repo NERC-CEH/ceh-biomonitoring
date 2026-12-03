@@ -117,6 +117,12 @@ In your results folder (`cehbio check` shows where): `ceh-biomonitoring-results/
 
 The main columns: `filename`, `start_time` and `end_time` (seconds into the recording), `species_name`, `common_name` (BirdNET), `confidence` (BirdNET) or `logit` (Perch), `file_datetime`, and `unlikely_this_month` (a species the list says is unusual that month). More: [Birds](../birds.md#results).
 
+**A score is not a chance of being right.** Higher means the model is surer, but a BirdNET `confidence` of 0.9 doesn't mean 9 in 10 such detections are right, and a Perch `logit` has no fixed meaning at all. The same score can be good for one species and poor for another. So:
+
+- **listen before you trust a cut-off.** Pick a cut-off from your own checks (step 7), and expect it to differ between species;
+- **check the rare ones first.** A species with only one or two detections at a site, or one that's unusual there, is the most likely to be wrong: listen to it before you report it;
+- **watch for sounds that fool the models**: insects, rain, wind, and distant or overlapping calls.
+
 ## 7. Have them checked by experts
 
 An expert listens to a few clips of each species, so the site's list is confirmed or corrected:
@@ -164,4 +170,5 @@ The day with most species: each species' best moment, with its sound and a movin
 | times are wrong or missing | the file names weren't read: check `--device`, or see [Recorders and file names](../recorders.md) |
 | a run stopped | run the same command again: finished parts are kept |
 | some files failed | `wood-1_files.csv` says which and why; a failed file is never mistaken for an empty one |
+| every file failed | it says `FAILED`. The `error` column of `wood-1_files.csv` says why: fix that, then run again with `--redo` (finished parts would otherwise be kept) |
 | anything else | `cehbio check`, then the [Help](../../README.md#help) section |

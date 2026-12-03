@@ -7,6 +7,11 @@
 Columns: selection_id, unit_id, site, species (the model's), expert, expert_label, agrees (the model and
 the expert name the same species: True/False; empty when the expert didn't name one), plus what the
 expert marked (error, morphospecies, notes).
+
+Both Mothbot layouts are read: the older one (patch_id, classifier_id, classified_at) and Mothbox Next
+version 4 (patchID, identifierID, identifiedAt). A label picked from a common-name row of the species list,
+"Large Yellow Underwing (Noctua pronuba)", is turned back into the scientific name (expert_label) and the
+common name is kept in expert_common_name.
 """
 from __future__ import annotations
 
@@ -15,6 +20,8 @@ import zipfile
 from pathlib import Path
 
 import pandas as pd
+
+from . import gbif
 
 
 def _two_words(s) -> str:
@@ -37,16 +44,27 @@ def _mothbot_answers(paths: list[Path]) -> pd.DataFrame:
             for line in text.splitlines():
                 if line.strip():
                     c = json.loads(line)
-                    if c.get("classifier_type") == "bot":
+                    who = c.get("classifier_type") or c.get("identifierType")
+                    if who in ("bot", "machine"):
                         continue
                     t = c.get("taxon") or {}
-                    rows.append({"detection_id": c.get("patch_id"), "expert": c.get("classifier_id"),
-                                 "expert_label": c.get("label"), "expert_rank": t.get("taxonRank"),
-                                 "expert_scientific_name": t.get("scientificName"),
+                    label, sci, rank = c.get("label"), t.get("scientificName"), t.get("taxonRank")
+                    common = None
+                    split = gbif.split_common_name_label(label) or gbif.split_common_name_label(sci)
+                    if split:                         # picked from a common-name row of the species list
+                        common, label = split
+                        sci, rank = label, rank or ("species" if len(label.split()) > 1 else None)
+                    rows.append({"detection_id": c.get("patch_id") or c.get("patchID"),
+                                 "expert": c.get("classifier_id") or c.get("identifierID"),
+                                 "expert_label": label, "expert_common_name": common,
+                                 "expert_rank": str(rank).lower() if rank else rank,
+                                 "expert_scientific_name": sci, "expert_answer": c.get("classificationType"),
                                  "expert_taxon_key": t.get("taxonID"), "expert_taxon_keys_from": t.get("taxonIDSource"),
                                  "expert_species_list": c.get("species_list"),
                                  "expert_order": t.get("order"), "morphospecies": c.get("morphospecies"),
-                                 "marked_error": c.get("is_error"), "classified_at": c.get("classified_at"),
+                                 "marked_error": c.get("is_error"), "marked_not_target": c.get("isNonTarget"),
+                                 "classified_at": c.get("classified_at") if c.get("classified_at") is not None
+                                 else c.get("identifiedAt"),
                                  "package": p.name})
     df = pd.DataFrame(rows)
     if df.empty:

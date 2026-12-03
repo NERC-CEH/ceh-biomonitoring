@@ -29,6 +29,7 @@ cache, the list has names only (no keys), and the package says so.
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
 import urllib.parse
@@ -279,6 +280,93 @@ def mothbot_taxon(rec: dict | None, name: str = "", extra_ranks: dict | None = N
     if len(parts) > 1:
         t.update(genus=parts[0], species=parts[1], taxonRank="species")
     return t
+
+
+# --------------------------------------------------------------------- common names
+# Mothbot searches species lists by scientific name only. So that an expert can also type a common name, each
+# species with an agreed common name gets a second row, "Common name (Genus species)", with no taxonKey (Mothbot
+# merges rows with the same key). `cehbio validate collect` turns labels picked from those rows back into the
+# scientific name. Common names come from a CSV (--common-names, columns common_name and scientific_name, family
+# optional), or from an organisation's plug-in: a file common_names_<taxon>_<ISO2>.csv, e.g.
+# common_names_Lepidoptera_GB.csv, in its "ceh_biomonitoring.data" package. GBIF's own vernacular names are not
+# used for this: they are often wrong for genera and families, and patchy for species.
+COMMON_LABEL = re.compile(r"^(?P<common>.+?) \((?P<scientific>[^()]+)\)$")
+
+
+def common_name_label(common: str, scientific: str) -> str:
+    return f"{common.strip()} ({scientific.strip()})"
+
+
+def split_common_name_label(label) -> tuple[str, str] | None:
+    """'Large Yellow Underwing (Noctua pronuba)' -> ('Large Yellow Underwing', 'Noctua pronuba'); else None."""
+    m = COMMON_LABEL.match(str(label or "").strip())
+    return (m["common"], m["scientific"]) if m else None
+
+
+def common_names_file(settings=None, taxon: str | None = None, iso2: str | None = None,
+                      own: str | None = None) -> str | None:
+    """Where the common names come from: own (a CSV, or 'none'), the validation.common_names setting, or a
+    plug-in's common_names_<taxon>_<ISO2>.csv. None if there are none."""
+    from importlib import metadata, resources
+    own = own or (settings.get("validation.common_names") if settings is not None else None)
+    if own:
+        return None if str(own).lower() == "none" else str(own)
+    if not (taxon and iso2):
+        return None
+    for ep in metadata.entry_points(group="ceh_biomonitoring.data"):
+        f = resources.files(ep.value).joinpath(f"common_names_{taxon}_{iso2.upper()}.csv")
+        if f.is_file():
+            return str(f)
+    return None
+
+
+def add_common_names(table: pd.DataFrame, names_csv: str) -> tuple[pd.DataFrame, dict]:
+    """The species list with a 'Common name (Genus species)' row for each common name in names_csv.
+    The scientific row gets the common name as its vernacularName; a scientific name that isn't on the list
+    (e.g. an aggregate such as 'Mesapamea secalis agg.') is added as a row without keys."""
+    names = pd.read_csv(names_csv, dtype=str, encoding="utf-8-sig").fillna("")
+    if not {"common_name", "scientific_name"} <= set(names.columns):
+        raise SystemExit(f"{names_csv} needs common_name and scientific_name columns")
+    names = names[(names["common_name"].str.strip() != "") & (names["scientific_name"].str.strip() != "")]
+    dup = names["common_name"].str.lower().str.strip().duplicated(keep=False)
+    if dup.any():
+        raise SystemExit(f"{names_csv}: these common names are given for more than one species, so a label "
+                         f"couldn't be turned back into one: {', '.join(sorted(set(names.loc[dup, 'common_name'])))}")
+    t = table.copy()
+    sp = t["species"].fillna("").astype(str)
+    canon = sp.where(sp != "", t["scientificName"].fillna("").astype(str).map(norm))
+    first: dict = {}
+    for i, c in zip(t.index, canon):
+        first.setdefault(c.lower(), i)
+    order = t["order"].dropna()
+    new, added_taxa = [], []
+    for _, n in names.iterrows():
+        common, sci = n["common_name"].strip(), n["scientific_name"].strip()
+        i = first.get(sci.lower())
+        if i is None:                                   # not on the list (e.g. an aggregate): add it, without keys
+            src = {c: pd.NA for c in COLUMNS}
+            src.update({"scientificName": sci, "acceptedScientificName": sci, "taxonRank": "SPECIES",
+                        "taxonomicStatus": "", "kingdom": "Animalia", "phylum": "Arthropoda", "class": "Insecta",
+                        "order": order.iloc[0] if len(order) else "", "family": n.get("family", ""),
+                        "genus": sci.split()[0], "species": sci, "vernacularName": common,
+                        "iucnRedListCategory": "", "numberOfOccurrences": 0})
+            for k in ("kingdom", "phylum", "class", "order", "family", "genus"):
+                hit = t.loc[t[k] == src[k], f"{k}Key"].dropna()
+                src[f"{k}Key"] = hit.iloc[0] if len(hit) else pd.NA
+            new.append(src)
+            added_taxa.append(sci)
+        else:
+            t.at[i, "vernacularName"] = common
+            src = t.loc[i].to_dict()
+        label = common_name_label(common, sci)
+        r = dict(src)
+        r.update({"taxonKey": pd.NA, "acceptedTaxonKey": pd.NA, "speciesKey": pd.NA, "scientificName": label,
+                  "acceptedScientificName": label, "species": "", "numberOfOccurrences": 0, "vernacularName": common})
+        new.append(r)
+    out = pd.concat([t, pd.DataFrame(new, columns=COLUMNS)], ignore_index=True)
+    for c in [c for c in COLUMNS if c.endswith("Key")]:
+        out[c] = pd.to_numeric(out[c], errors="coerce").astype("Int64")
+    return out, {"common_names": str(names_csv), "common_name_rows": len(names), "added_taxa": added_taxa}
 
 
 # --------------------------------------------------------------------- building a list

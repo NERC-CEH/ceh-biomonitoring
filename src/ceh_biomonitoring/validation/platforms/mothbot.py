@@ -13,7 +13,10 @@ Each package is one labelling round:
                                between models); experts' answers are saved here as <their initials>.ndjson
      species/SpeciesList_<country>_<taxon>-GBIF-backbone-<date>.csv
                                the species list the expert picks names from, on the GBIF Backbone
-                               Taxonomy (see gbif.py; --species-list for your own, --no-species-list)
+                               Taxonomy (see gbif.py; --species-list for your own, --no-species-list).
+                               With common names (--common-names, or a plug-in's list for the country), each
+                               named species also has a "Common name (Genus species)" row, so the expert can
+                               type either; collect turns those labels back into the scientific name
   <out>/<deployment>/<YYYY-MM-DD>_<purpose>_provenance.csv   every crop back to its photo, box, model
                                outputs and why it was chosen (kept OUT of the package the expert gets)
 
@@ -555,9 +558,11 @@ def country_of(rows: pd.DataFrame) -> str | None:
 
 
 def species_for(rows: pd.DataFrame, settings, own: str | None, taxon: str, offline: bool, round_date: str,
-                with_global: bool = False, since: int | None = None) -> dict:
+                with_global: bool = False, since: int | None = None, common_names: str | None = None) -> dict:
     """The package's species list. The global model's guesses (often species from other continents) are
-    only added when its machine IDs are shown (with_global), so they're on the list the expert sees."""
+    only added when its machine IDs are shown (with_global), so they're on the list the expert sees.
+    common_names: a CSV of common names, 'none', or None (the validation.common_names setting, else a
+    plug-in's list for the country and taxon)."""
     from .. import gbif
     names = set()
     for c in ("regional_species_rank_1_name",) + (("global_species_rank_1_name",) if with_global else ()):
@@ -575,6 +580,14 @@ def species_for(rows: pd.DataFrame, settings, own: str | None, taxon: str, offli
     if about.get("offline"):
         print("   NOTE: GBIF couldn't be reached and isn't cached for this: the species list has names only. "
               "Run once on a machine with internet (e.g. a sci machine) to fill the cache.", flush=True)
+    iso2 = part["iso2"] if part else None
+    names_csv = gbif.common_names_file(settings, taxon, iso2, common_names)
+    if names_csv and not table.empty:
+        table, extra = gbif.add_common_names(table, names_csv)
+        about.update(extra)
+        about["rows"] = len(table)
+        print(f"   Common names: {extra['common_name_rows']} species can also be found by common name "
+              f"(from {Path(names_csv).name})", flush=True)
     place = (Path(own).stem if own else (about.get("country_name") or country or "package"))
     place = place.replace("_", " ").title().replace(" ", "")
     name = f"SpeciesList_{place}_{taxon or 'taxa'}-GBIF-backbone-{round_date}.csv"
@@ -587,7 +600,8 @@ def prepare(sel: pd.DataFrame, out: Path, settings=None, blind: bool | None = No
             cluster_method: str = "leaf", min_cluster_size: int = 3, one_package: bool = False,
             keep_unzipped: bool = False, round_date: str | None = None, species_list: str | None = None,
             species_taxon: str = "Lepidoptera", offline: bool = False, clock_timezone: str | None = None,
-            site_name: str | None = None, species_since: int | None = None, **_) -> dict:
+            site_name: str | None = None, species_since: int | None = None, common_names: str | None = None,
+            **_) -> dict:
     """species_list: None (built from GBIF for the package's country), a CSV of your own, or "none"."""
     from .. import embeddings as E
     from .. import gbif
@@ -613,7 +627,7 @@ def prepare(sel: pd.DataFrame, out: Path, settings=None, blind: bool | None = No
             species = None
             if not (isinstance(species_list, str) and species_list.lower() == "none") and not (pkg / DONE).exists():
                 species = species_for(rows, settings, species_list, species_taxon, offline, round_date,
-                                      with_global=not blind, since=species_since)
+                                      with_global=not blind, since=species_since, common_names=common_names)
                 Path(f"{pkg}_species_list.json").parent.mkdir(parents=True, exist_ok=True)
                 Path(f"{pkg}_species_list.json").write_text(json.dumps(species["about"], indent=2, default=str))
                 a = species["about"]

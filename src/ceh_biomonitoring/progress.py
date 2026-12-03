@@ -159,6 +159,8 @@ def _chunk_order(paths) -> dict[str, int]:
 def _state(i: dict) -> str:
     n = i["n_chunks"] or 0
     if n and i["complete"] == n:
+        if i.get("files_done") and i.get("files_failed", 0) >= i["files_done"]:
+            return "FAILED: every file failed"
         return "finished" if i["combined"] else "finished: joining the results"
     if i["stopped"] or i["failed"]:
         if i["slurm"].get("running") or i["slurm"].get("waiting"):
@@ -218,6 +220,9 @@ def describe(paths, pipeline: str, place: str, deployment: str, info: dict, plac
 def next_step(info: dict, pipeline: str, deployment: str, place_args: str) -> str:
     st = info["state"]
     again = f"cehbio run {pipeline}{place_args} --deployment {deployment}"
+    if st.startswith("FAILED"):
+        return (f"open {deployment}_files.csv in the results folder: its 'error' column says why every file failed. "
+                f"Fix that, then run the same command again with --redo")
     if st == "finished":
         return "the results are ready in the folder above"
     if st == "finished: joining the results":

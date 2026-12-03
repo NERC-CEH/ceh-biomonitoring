@@ -100,6 +100,23 @@ def recording_session(dt: datetime | None) -> str:
 
 
 # ----------------------------------------------------------------------------- the pipeline
+
+def no_compiler_fallback() -> None:
+    """The insect detector (flat-bug) asks PyTorch to compile some of its steps, which needs a C++ compiler.
+    Many cluster nodes (e.g. Polar's) and most laptops have none, and then EVERY photo fails. Without one,
+    switch compiling off: the same results, a little slower. Must run before torch is imported."""
+    import shutil
+    if os.environ.get("TORCHDYNAMO_DISABLE") or os.environ.get("TORCH_COMPILE_DISABLE"):
+        return
+    if any(shutil.which(c) for c in ("g++", "c++", "clang++", "cl")):
+        return
+    os.environ["TORCHDYNAMO_DISABLE"] = "1"
+    os.environ["TORCH_COMPILE_DISABLE"] = "1"
+    if not getattr(no_compiler_fallback, "_said", False):
+        print("NOTE: no C++ compiler on this machine, so PyTorch won't compile the detector's steps "
+              "(same results, a little slower).", flush=True)
+        no_compiler_fallback._said = True
+
 class Images(Pipeline):
     name = "images"
     title = "Moths and other insects in light-trap images (AMI, LepiSense)"
@@ -160,6 +177,7 @@ class Images(Pipeline):
     _loaded: dict = {}
 
     def _models(self, params: dict):
+        no_compiler_fallback()
         import torch
         from ... import modelstore
         from ...settings import Settings
@@ -253,6 +271,7 @@ class Images(Pipeline):
 
     # ---------------------------------------------------------------- one chunk
     def process(self, files, chunk, params, workdir):
+        no_compiler_fallback()
         import cv2
         import numpy as np
         import torch

@@ -335,3 +335,23 @@ def test_ring_light_is_on_for_lepisense_and_ring_boxes_skip_labelling():
                          "image_datetime": ["2026-05-11 23:00:00"] * 3,
                          "masked_as": [None, "screw", None], "masked": [False, False, True]})
     assert len(U.image_units(rows)) == 1
+
+
+def test_no_compiler_switches_torch_compile_off(monkeypatch):
+    from ceh_biomonitoring.pipelines import images
+    monkeypatch.delenv("TORCHDYNAMO_DISABLE", raising=False)
+    monkeypatch.delenv("TORCH_COMPILE_DISABLE", raising=False)
+    monkeypatch.setattr("shutil.which", lambda c: None)
+    images.no_compiler_fallback()
+    import os
+    assert os.environ["TORCHDYNAMO_DISABLE"] == "1" and os.environ["TORCH_COMPILE_DISABLE"] == "1"
+
+
+def test_ring_light_not_found_warns(tmp_path, capsys):
+    from ceh_biomonitoring.pipelines.images import ringlight
+    d = tmp_path / "chunks" / "c1_keep" / "ring_light"
+    d.mkdir(parents=True)
+    (d / "rings.json").write_text(json.dumps({"2026-06-01": None}))
+    out = ringlight.after_combine(tmp_path, "dep1")
+    assert out["ring_light"]["found_directly"] == 0 and "mask" in out["ring_light"]["warning"]
+    assert "WARNING" in capsys.readouterr().out

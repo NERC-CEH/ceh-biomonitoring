@@ -180,7 +180,13 @@ def after_combine(ddir: Path, deployment: str) -> dict:
         pick = [tiles[i] for i in np.linspace(0, len(tiles) - 1, min(12, len(tiles))).round().astype(int)]
         sheet([Image.open(t) for t in dict.fromkeys(pick)]).save(ddir / f"{deployment}_ring_light_preview.jpg",
                                                                  quality=80)
-    found = sum(1 for r in rings.values() if r.get("source") == "found")
-    return {"ring_light": {"nights": len(rings), "found_directly": found,
+    found = sum(1 for r in rings.values() if (r or {}).get("source") == "found")
+    warning = None
+    if rings and not found:
+        warning = ("the ring light wasn't found in any night's photos, so boxes on it were NOT removed. This often "
+                   "happens with only a few photos a night. Cover it with a mask (--set mask=<image>, see "
+                   "`cehbio mask`) or give its position in a ring-light file (--set ring_light=<file.json>).")
+        print(f"WARNING: {warning}", flush=True)
+    return {"ring_light": {"nights": len(rings), "found_directly": found, "warning": warning,
                            "file": f"{deployment}_ring_light.json",
                            "preview": f"{deployment}_ring_light_preview.jpg" if tiles else None}}
