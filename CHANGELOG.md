@@ -30,6 +30,7 @@
 - The bird and moth walkthroughs now say plainly that a score is not a chance of being right: BirdNET's `confidence` and moth species scores are often too sure, Perch's `logit` has no fixed scale, and a good cut-off for one species may not suit another. Listen to, or have experts check, a sample before trusting a cut-off, and check species seen only once or twice first.
 
 **Uploading on slow connections**
+- The upload guide (and the partner pack's guide) says what the progress line means, that failed files are tried again by themselves, and when to use `--parallel 2`.
 - Files that fail (usually a dropped connection) are tried again by themselves at the end of the run, one at a time, before you're asked to run it again. The progress line says plainly how it's going ("100 of 6471 files: 92 uploaded, 8 to try again"), and if any still fail it says why and suggests `--parallel 2` for a patchy connection. The same in R.
 
 **Clearer `cehbio check`**

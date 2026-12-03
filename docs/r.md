@@ -46,6 +46,10 @@ cehbio_run("images", folder = "E:/trap", project = "farm1", deployment = "trap-n
 
 cehbio_status()                                       # every run, and how far it has got
 cehbio_status("bats", project = "my-woods", deployment = "wood-1", watch = 60)
+cehbio_run("images", ..., redo = TRUE)                # run every part again (e.g. after every file failed)
+
+# moths: another species list after the run, in seconds (or "none" for the model's own guesses)
+cehbio_apply_list("farm1", "trap-north", "better_list.csv", action = "reweight")
 
 det <- read_results("bats", project = "my-woods", deployment = "wood-1")       # every detection
 files <- read_results("bats", "my-woods", "wood-1", what = "files")             # every file and its status
