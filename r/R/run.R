@@ -84,7 +84,8 @@ cehbio_check <- function() cehbio("check")
 #' @param bucket an object-store bucket instead of a folder
 #' @param set named list of settings, e.g. `list(region = "uk")`
 #' @param max_files try this many files first
-#' @param ... more options as name = value, e.g. `here = TRUE`, `files_per_chunk = 200`
+#' @param ... more options as name = value, e.g. `here = TRUE`, `files_per_chunk = 200`, or `redo = TRUE`
+#'   to run every part again (e.g. after every file failed)
 #' @export
 cehbio_run <- function(pipeline, folder = NULL, project = NULL, deployment, device = NULL, bucket = NULL,
                        set = NULL, max_files = NULL, ...) {
@@ -108,6 +109,24 @@ cehbio_status <- function(pipeline = NULL, project = NULL, deployment = NULL, wa
 #' @export
 cehbio_combine <- function(pipeline, project, deployment) {
   cehbio("combine", pipeline, .opt("project", project), .opt("deployment", deployment))
+}
+
+#' Change the species list of a finished moth run, without running the models again
+#'
+#' Each moth run keeps the model's own top 50 guesses for every insect, so another list (or none) can be
+#' applied in seconds. The species columns of the results are rewritten.
+#' @inheritParams cehbio_run
+#' @param species_list a CSV with a `species` column (and optionally `month` and `likelihood`), or "none"
+#' @param action "remove" (only species on the list) or "reweight" (every species, scores weighted by the
+#'   list); default: as the run was set
+#' @param weights reweight: expected that month, on the list, not on the list, e.g. "1,0.5,0.1"
+#' @param sure_score adds `species_sure` / `track_species_sure` at this score (one chosen from expert checks)
+#' @export
+cehbio_apply_list <- function(project, deployment, species_list, action = NULL, weights = NULL,
+                              sure_score = NULL, pipeline = "images") {
+  cehbio("apply-list", pipeline, .opt("project", project), .opt("deployment", deployment),
+         .opt("species-list", species_list), .opt("action", action), .opt("weights", weights),
+         .opt("sure-score", sure_score))
 }
 
 #' What time a light trap's clock kept

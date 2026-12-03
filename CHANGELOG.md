@@ -11,6 +11,8 @@
 - `--set species_list_action=reweight`: instead of only allowing species on the list, every species can still be guessed, with the model's scores weighted by the list (`species_list_weights`, default 1 for expected that month, 0.5 for on the list, 0.1 for not on it) and rescaled. A migrant or under-recorded species missing from the list can still be named when the model is very sure. The default is still `remove`.
 - Each run keeps the model's own top 50 guesses per insect (`keep_guesses`) in `working/`, and `cehbio apply-list images ... --species-list <file|none>` applies another list in seconds, without running the models again.
 - `--set species_sure_score=<score>` (one you chose from expert checks) adds `species_sure` and `track_species_sure`, so names you can trust are easy to pick out. Off unless you set it.
+- In R: `cehbio_apply_list(project, deployment, species_list, action = "reweight")`; `cehbio_run(..., redo = TRUE)`.
+- The READ ME in each moth results folder now lists the moth files (analysis-ready, tracks, the kept guesses) and the new columns.
 - With `remove`, a list with fewer species than `top_n` now leaves the extra guesses empty instead of filling them with species not on the list.
 
 **Mothbot: common names for every country**

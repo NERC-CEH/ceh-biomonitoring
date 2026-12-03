@@ -150,6 +150,21 @@ The results files appear when the run has finished. See the {pipeline} guide for
 https://github.com/NERC-CEH/ceh-biomonitoring/blob/main/docs/{pipeline}.md
 """
 
+IMAGES_README = """\
+
+Moth photos (images): start with these
+{deployment}_analysis_ready.parquet  one row per insect in each photo, with its track_id and track_species
+{deployment}_tracks.parquet          one row per insect followed through photos: count tracks, not crops.
+                                  track_species is the species from all of a track's photos
+species_sure, track_species_sure  (if a sure score was set) True = the species score is at or above it;
+                                  check the rest, or report them at genus or family
+working/{deployment}_species_guesses.parquet  the model's own top guesses for every insect, before any
+                                  species list: `cehbio apply-list images ...` uses them to change the
+                                  list without running again
+
+Species scores are often too sure of themselves: have a sample checked by an expert before reporting.
+"""
+
 LABELLING_README = """\
 Labelling: {project}  ({group})
 {line}
@@ -180,8 +195,10 @@ def readme_top(settings) -> None:
 
 def readme_run(paths: RunPaths, pipeline: str, place: str, deployment: str) -> None:
     title = f"{pipeline}: {deployment}  ({place})"
-    write_once(paths.root / "READ ME.txt", RUN_README.format(pipeline=pipeline, deployment=deployment,
-                                                             place=place, line="=" * len(title)))
+    text = RUN_README.format(pipeline=pipeline, deployment=deployment, place=place, line="=" * len(title))
+    if pipeline == "images":
+        text += IMAGES_README.format(deployment=deployment)
+    write_once(paths.root / "READ ME.txt", text)
 
 
 def readme_labelling(folder: Path, group: str, project: str) -> None:

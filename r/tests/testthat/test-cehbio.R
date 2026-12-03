@@ -61,3 +61,11 @@ test_that("R drives the Python toolkit", {
   expect_true(any(grepl("birds", out)))
   expect_true(nzchar(results_folder()))
 })
+
+test_that("apply-list builds the right command", {
+  calls <- NULL
+  testthat::local_mocked_bindings(cehbio = function(...) { calls <<- unlist(list(...)); invisible(0L) })
+  cehbio_apply_list("farm1", "trap-1", "list.csv", action = "reweight")
+  expect_equal(calls, c("apply-list", "images", "--project", "farm1", "--deployment", "trap-1",
+                        "--species-list", "list.csv", "--action", "reweight"))
+})

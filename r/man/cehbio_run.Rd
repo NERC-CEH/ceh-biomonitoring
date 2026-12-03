@@ -33,7 +33,8 @@ cehbio_run(
 
 \item{max_files}{try this many files first}
 
-\item{...}{more options as name = value, e.g. \code{here = TRUE}, \code{files_per_chunk = 200}}
+\item{...}{more options as name = value, e.g. \code{here = TRUE}, \code{files_per_chunk = 200}, or \code{redo = TRUE}
+to run every part again (e.g. after every file failed)}
 }
 \description{
 Run a pipeline on a deployment

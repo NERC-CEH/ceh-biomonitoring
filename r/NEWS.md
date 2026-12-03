@@ -1,3 +1,11 @@
+# cehbio (development version)
+
+- `cehbio_apply_list()`: change the species list of a finished moth run (or go back to none) in seconds, without
+  running the models again. `action = "reweight"` lets species missing from the list still be named when the
+  model is very sure.
+- `cehbio_run(..., redo = TRUE)` runs every part again, e.g. after every file failed.
+- Releases 0.3.1 and 0.3.2: see CHANGELOG.md in the repository.
+
 # cehbio 0.3.0
 
 - `cehbio_video()` and `cehbio_soundscape()`: the night's photos as a video (boxes, names, tracks), and soundscapes

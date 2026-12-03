@@ -53,6 +53,8 @@ You don't need a command to check, either. Each deployment folder has a `PROGRES
 
 `cehbio status` also lists labelling jobs sent to the cluster (`cehbio validate ... --slurm`) from the last two weeks.
 
+**Running again from the start.** Running the same command again carries on: finished parts are kept. If a run finished but every file failed (`cehbio status` says `FAILED`; the `error` column of `<deployment>_files.csv` says why), fix the problem, then add `--redo` to run every part again.
+
 **Joining the results by hand.** `cehbio combine <pipeline> --project <project> --deployment <deployment>` joins the parts into the results files. You only need it after `--no-auto-combine`, or to join a run that is only partly finished.
 
 ## Your results folder
