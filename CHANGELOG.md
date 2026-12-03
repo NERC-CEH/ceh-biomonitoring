@@ -26,6 +26,7 @@
 - If the ring light isn't found on any night (usually only a few photos a night), the run gives a WARNING and says how to cover it with a mask or give its position, instead of quietly keeping boxes on it. A night with no ring found no longer stops the results being joined.
 
 **What scores mean**
+- The bird guides also say the models miss many birds (quiet, distant or overlapping calls), so "not detected" isn't "not there", that most wrong names are other birds rather than noise, and that event counts compare one species across sites or months, not species with each other.
 - The bird and moth walkthroughs now say plainly that a score is not a chance of being right: BirdNET's `confidence` and moth species scores are often too sure, Perch's `logit` has no fixed scale, and a good cut-off for one species may not suit another. Listen to, or have experts check, a sample before trusting a cut-off, and check species seen only once or twice first.
 
 **Uploading on slow connections**

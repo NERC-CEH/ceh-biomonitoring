@@ -121,7 +121,8 @@ The main columns: `filename`, `start_time` and `end_time` (seconds into the reco
 
 - **listen before you trust a cut-off.** Pick a cut-off from your own checks (step 7), and expect it to differ between species;
 - **check the rare ones first.** A species with only one or two detections at a site, or one that's unusual there, is the most likely to be wrong: listen to it before you report it;
-- **watch for sounds that fool the models**: insects, rain, wind, and distant or overlapping calls.
+- **watch for sounds that fool the models**: insects, rain, wind, and distant or overlapping calls. Most wrong names are other birds that really are there (a Song Thrush read as a Nightingale, say), not noise;
+- **not detected doesn't mean not there.** The models miss many birds, especially quiet, distant or overlapping calls, and a higher cut-off misses more. Even common, loud birds can go unnoticed in a recording. Use detections to show a bird was there, not that it wasn't, and compare counts for one species between sites or months rather than between species.
 
 ## 7. Have them checked by experts
 
