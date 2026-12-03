@@ -190,3 +190,23 @@ def build_tracks(df: pd.DataFrame, cost_threshold: float = 1.0) -> tuple[pd.Data
     tracks = tracks.merge(sp, on="track_id", how="left")
     df = df.merge(sp[["track_id", "track_species", "track_species_score"]], on="track_id", how="left")
     return df, tracks
+
+
+def add_sure(ready: pd.DataFrame, tracks: pd.DataFrame, threshold) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """With a species_sure_score (chosen from expert checks): species_sure on each crop (its top guess scores at least that)
+    and track_species_sure on each track (its track_species_score is at least that). Below the score, have
+    the species checked or report the insect at genus or family. Nothing is added without a score."""
+    ready = ready.drop(columns=[c for c in ("species_sure", "track_species_sure") if c in ready])
+    tracks = tracks.drop(columns=[c for c in ("track_species_sure",) if c in tracks])
+    if threshold in (None, "", "none"):
+        return ready, tracks
+    thr = float(threshold)
+    if "regional_species_rank_1_confidence" in ready:
+        sc = pd.to_numeric(ready["regional_species_rank_1_confidence"], errors="coerce")
+        ready["species_sure"] = (sc >= thr).where(sc.notna(), pd.NA).astype("boolean")
+    if "track_species_score" in tracks:
+        sc = pd.to_numeric(tracks["track_species_score"], errors="coerce")
+        tracks["track_species_sure"] = (sc >= thr).where(sc.notna(), pd.NA).astype("boolean")
+        if "track_id" in ready:
+            ready["track_species_sure"] = ready["track_id"].map(tracks.set_index("track_id")["track_species_sure"])
+    return ready, tracks

@@ -12,6 +12,17 @@ unlikely_this_month = True so they can be checked; species_list_unlikely=remove 
     --set species_list=<file>       works with BirdNET, Perch, bats and images
     --set species_list_unlikely=flag|remove     (default flag)
 
+For moth photos a list can also be applied in a gentler way (images only):
+
+    --set species_list_action=remove    (default) only species on the list can be guessed
+    --set species_list_action=reweight  every species can still be guessed, but the model's scores are
+                                        multiplied by a weight and rescaled to add up to 1:
+    --set species_list_weights=1,0.5,0.1   expected that month, on the list but not expected that month
+                                           (or marked unlikely), not on the list at all
+
+Reweighting lets a rare visitor that isn't on the list (a migrant, say) still come top when the model is
+very sure of it, while species that are expected nearby win the close calls.
+
 cehbio species-list makes a first list from GBIF records (docs/species-lists.md); UKCEH builds monthly
 lists in-house. Any list in this format works.
 """
@@ -98,6 +109,78 @@ def flag_unlikely(det, slist: "SpeciesList", chunk: dict | None = None, species_
     det[out_col] = [norm(sp) in slist.unlikely(month.get(k)) if isinstance(sp, str) else False
                     for sp, k in zip(det[species_col], det["source_key"])]
     return det
+
+
+ACTIONS = ("remove", "reweight")
+
+
+def list_action(params: dict) -> str:
+    v = str(params.get("species_list_action") or "remove").strip().lower()
+    if v not in ACTIONS:
+        raise SystemExit(f"species_list_action must be one of: {', '.join(ACTIONS)} (got '{v}')")
+    return v
+
+
+def list_weights(params: dict) -> tuple[float, float, float]:
+    """species_list_weights: expected that month, on the list but not expected that month, not on the list."""
+    raw = params.get("species_list_weights") or "1,0.5,0.1"
+    parts = raw if isinstance(raw, (list, tuple)) else str(raw).replace(";", ",").split(",")
+    try:
+        w = tuple(float(x) for x in parts)
+    except ValueError:
+        w = ()
+    if len(w) != 3 or min(w) < 0 or max(w) <= 0:
+        raise SystemExit("species_list_weights needs three numbers, e.g. 1,0.5,0.1: expected that month, "
+                         "on the list but not expected that month, not on the list")
+    return w
+
+
+def list_weight_of(slist: "SpeciesList", month: int | None, with_unlikely: bool, weights) -> dict[str, float]:
+    """{normalised name: weight} for the species on the list in a month; anything else gets weights[2]."""
+    expected = slist.allowed(month, unlikely=False)
+    out = {n: weights[1] for n in slist.everything}
+    if not with_unlikely:
+        out.update({n: weights[2] for n in slist.unlikely(month)})
+    out.update({n: weights[0] for n in expected})
+    return out
+
+
+def list_vector(normed, slist: "SpeciesList", month: int | None, action: str, with_unlikely: bool, weights):
+    """One number per name (normed = normalised names): its weight (reweight) or 1/0 for on the list or not
+    (remove). Work it out once per month and reuse it."""
+    import numpy as np
+    if action == "reweight":
+        wt = list_weight_of(slist, month, with_unlikely, weights)
+        return np.array([wt.get(x, weights[2]) for x in normed], dtype=float)
+    allowed = slist.allowed(month, with_unlikely)
+    return np.array([1.0 if x in allowed else 0.0 for x in normed])
+
+
+def rank_by_vector(names, scores, vec, action: str, n: int) -> list[tuple[str, float]]:
+    """The top n (name, score). vec from list_vector, or None for no list. remove: only listed species,
+    with the model's own scores. reweight: every species, scores times their weight, rescaled to add up
+    to 1 over the names given."""
+    import numpy as np
+    scores = np.asarray(scores, dtype=float)
+    if vec is None:
+        order = np.argsort(-scores, kind="stable")[:n]
+        return [(names[i], float(scores[i])) for i in order]
+    if action == "reweight":
+        s = scores * vec
+        total = s.sum()
+        s = s / total if total > 0 else s
+        order = np.argsort(-s, kind="stable")[:n]
+        return [(names[i], float(s[i])) for i in order]
+    idx = np.flatnonzero(vec > 0)
+    order = idx[np.argsort(-scores[idx], kind="stable")][:n]
+    return [(names[i], float(scores[i])) for i in order]
+
+
+def rank_with_list(names, scores, normed, slist: "SpeciesList | None", month: int | None, action: str,
+                   with_unlikely: bool, weights, n: int) -> list[tuple[str, float]]:
+    """rank_by_vector for one set of names (see list_vector)."""
+    vec = None if slist is None else list_vector(normed, slist, month, action, with_unlikely, weights)
+    return rank_by_vector(names, scores, vec, action, n)
 
 
 def read(path: str | Path) -> set[str]:

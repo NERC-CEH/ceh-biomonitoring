@@ -142,8 +142,14 @@ class Images(Pipeline):
         "detector_precision": "float32",  # float32 (best) or float16 (faster on a GPU, may miss faint insects)
         "max_crops_per_image": 100,    # keep the best boxes per photo (the rest are counted)
         "top_n": 5,                    # species guesses per crop
-        "species_list": "",            # CSV with a 'species' column: guesses only from these species
+        "keep_guesses": 50,            # also keep this many of the model's own guesses per crop, before any
+                                       # list, in working/: so `cehbio apply-list` can change the list later
+        "species_list": "",            # CSV with a 'species' column (see species_lists.py)
+        "species_list_action": "remove",  # remove = guesses only from the list; reweight = weight the scores
+        "species_list_weights": "1,0.5,0.1",  # reweight: expected that month, on the list, not on the list
         "species_list_unlikely": "flag",  # species marked unlikely that month: flag (top guess) | remove
+        "species_sure_score": None,    # a score from your expert checks: adds species_sure (True when the top score is at least
+                                       # this) and track_species_sure. Below it: check, or report genus/family
         "mask": "",                    # black-and-white image: black = ignore (see cehbio mask)
         "mask_overlap": 0.5,           # ignore a box when this much of it is in the black area
         "mask_site": "",               # for a masks.json with several sites: which one (default: by folder)
@@ -291,22 +297,27 @@ class Images(Pipeline):
                            or chunk.get("deployment_id"))
         rules = F.load_rules(params.get("filters"))
         thr, cap, bs = float(params["box_threshold"]), int(params["max_crops_per_image"]), int(params["batch_size"])
-        slist, list_masks = None, {}
+        from ...species_lists import (SpeciesList, keep_unlikely, list_action, list_vector, list_weights, norm,
+                                      rank_by_vector)
+        slist, list_vecs = None, {}
+        action, weights = list_action(params), list_weights(params)
+        n_keep = max(int(params.get("keep_guesses") or 0), 0)
+        guesses: list[dict] = []
         if params.get("species_list") and M["species"] is not None:
-            from ...species_lists import SpeciesList, keep_unlikely, norm
             slist = SpeciesList(params["species_list"])
             with_unlikely = keep_unlikely(params)
             label_names = [norm(lab) for lab in M["species_labels"]]
-            print(f"Species list: {slist.describe()}", flush=True)
+            how = ("reweighted: " + "/".join(f"{w:g}" for w in weights) + " for expected that month / on the list"
+                   " / not on the list" if action == "reweight" else "only species on the list")
+            print(f"Species list: {slist.describe()} ({how})", flush=True)
 
-        def list_mask(month):
+        def list_vec(month):
             if slist is None:
                 return None
             m = month if slist.monthly else None
-            if m not in list_masks:
-                wanted = slist.allowed(m, with_unlikely)
-                list_masks[m] = np.array([lab in wanted for lab in label_names])
-            return list_masks[m]
+            if m not in list_vecs:
+                list_vecs[m] = list_vector(label_names, slist, m, action, with_unlikely, weights)
+            return list_vecs[m]
         crop_dir = workdir / "keep" / "crops"
         overlay_dir = workdir / "keep" / "overlays"
         if params.get("save_overlays"):
@@ -438,14 +449,18 @@ class Images(Pipeline):
                         if want:
                             probs, emb = nets.species_scores(M["species"], batch[want])
                             for w_i, j in enumerate(want):
-                                allowed = list_mask(dt.month if dt else None)
-                                ranked = np.where(allowed, probs[w_i], -1.0) if allowed is not None else probs[w_i]
-                                top = ranked.argsort()[-top_n:][::-1]
-                                kept[s + j]["_species"] = ([M["species_labels"][t] for t in top]
-                                                           + [float(probs[w_i][t]) for t in top])
+                                labels = M["species_labels"]
+                                top = rank_by_vector(labels, probs[w_i], list_vec(dt.month if dt else None),
+                                                     action, top_n)
+                                top += [(None, None)] * (top_n - len(top))
+                                kept[s + j]["_species"] = [n for n, _ in top] + [v for _, v in top]
                                 kept[s + j]["_embedding"] = emb[w_i]
+                                if n_keep:
+                                    own = np.argsort(-probs[w_i], kind="stable")[:n_keep]
+                                    kept[s + j]["_guesses"] = [(labels[g], float(probs[w_i][g])) for g in own]
                 for c, pc in zip(kept, pil_crops):
                     names = c.pop("filters")
+                    own_guesses = c.pop("_guesses", None)
                     sp = c.pop("_species", [None] * top_n * 2)     # not a moth: no species guesses
                     c.update(dict(zip(species_cols, sp)))
                     if slist is not None:
@@ -457,6 +472,9 @@ class Images(Pipeline):
                         counts["n_boxes_removed_by_filters"] += 1
                         continue
                     c["filters"] = ";".join(names + n_o + n_s)
+                    if own_guesses:
+                        guesses.extend({"image_path": key, "crop_status": c["crop_status"], "rank": r + 1,
+                                        "species": g, "score": v} for r, (g, v) in enumerate(own_guesses))
                     c["crop_bluriness"] = float(cv2.Laplacian(np.array(pc), cv2.CV_64F).var())
                     c["crop_area"] = (c["x_max"] - c["x_min"]) * (c["y_max"] - c["y_min"])
                     c["cropped_image_path"] = ""
@@ -499,8 +517,17 @@ class Images(Pipeline):
                                                                   "enhance_contrast", "detector_precision")},
                 "order_input": params.get("order_input"),
                 "species_list": params.get("species_list") or None,
+                "species_list_action": action if params.get("species_list") else None,
+                "species_list_weights": list(weights) if params.get("species_list") and action == "reweight" else None,
                 "mask": getattr(mask, "path", None), "n_filters": len(rules), "notice": NOTICE,
                 "ring_light": params.get("ring_light") or None}
+        if guesses:
+            gdir = workdir / "keep"
+            gdir.mkdir(parents=True, exist_ok=True)
+            g = pd.DataFrame(guesses)
+            g["rank"] = g["rank"].astype("int16")
+            g["score"] = g["score"].astype("float32")
+            g.to_parquet(gdir / "species_guesses.parquet", index=False)
         if rings:
             keep = workdir / "keep" / "ring_light"
             keep.mkdir(parents=True, exist_ok=True)
@@ -531,6 +558,9 @@ class Images(Pipeline):
         if not len(rows):
             return {}
         ready, tracks = build_tracks(rows, float(params.get("track_cost_threshold", 1.0)))
+        from . import relist, tracking
+        ready, tracks = tracking.add_sure(ready, tracks, params.get("species_sure_score"))
+        relist.join_guesses(Path(ddir), deployment)
         ready.to_parquet(ddir / f"{deployment}_analysis_ready.parquet", index=False)
         tracks.to_parquet(ddir / f"{deployment}_tracks.parquet", index=False)
         n_crops = int((ready["crop_status"] != NO_DETECTION).sum())

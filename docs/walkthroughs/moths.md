@@ -128,6 +128,8 @@ Open them in R (`arrow::read_parquet()`) or Python (`pandas.read_parquet()`).
 
 **Species scores are often too sure of themselves.** A score of 0.9 doesn't mean 9 in 10 such insects are that species. The model is most often wrong about species it saw few photos of while learning, species that look alike, worn or blurred moths, and insects that aren't moths at all. Have a sample checked by experts (step 7) before you report species, especially rare ones or ones seen only once.
 
+**Trying another species list?** `cehbio apply-list images ... --species-list other.csv` changes it in seconds, without running again; `--action reweight` lets species missing from the list still be named when the model is very sure ([Images](../images.md#species-lists-remove-or-reweight)).
+
 ## 7. Have them checked by experts
 
 Experts check a sample of the insects in [Mothbot](https://mothbot-classify.vercel.app), choosing names from a species list:
@@ -137,7 +139,7 @@ cehbio validate sample images --for site-lists ~/ceh-biomonitoring-results/image
 cehbio validate prepare --project farm1-moths --species-list lists/trap-1_moths.csv
 ```
 
-That chooses 3 insects per species (spread across the model's scores and across the season), plus some that aren't moths so the expert sees what was filtered out, and packs them for Mothbot, grouping similar crops so they're quicker to label. Mothbot only searches scientific names; if your expert knows the moths by their common names, add `--common-names names.csv` (columns `common_name` and `scientific_name`) and each of those species can be found either way. `collect` turns the common names back into scientific names. The packages are in `ceh-biomonitoring-results/labelling/images/farm1-moths/2_for_experts/`. Send them to the experts. When they come back, put them in `3_answers/returned/` and:
+That chooses 3 insects per species (spread across the model's scores and across the season), plus some that aren't moths so the expert sees what was filtered out, and packs them for Mothbot, grouping similar crops so they're quicker to label. Mothbot only searches scientific names; if your expert knows the moths by their common names, add `--common-names names.csv` (columns `common_name` and `scientific_name`) and each of those species can be found either way. Without one, GBIF's common names are used, in the country's language: they're patchy ([Common names](../validation.md#common-names)). `collect` turns the common names back into scientific names. The packages are in `ceh-biomonitoring-results/labelling/images/farm1-moths/2_for_experts/`. Send them to the experts. When they come back, put them in `3_answers/returned/` and:
 
 ```bash
 cehbio validate collect --project farm1-moths

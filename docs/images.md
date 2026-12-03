@@ -52,6 +52,10 @@ cehbio run images --folder E:/trap_photos --project farm1 --deployment farm1-202
 | `species_list` | | a CSV with a `species` column (and optionally `month`, so each photo uses its own month's species), e.g. moths recorded near the site: guesses are chosen only from these (scores stay the model's own). Use a national or regional checklist where you can: a list made from GBIF records is a starting point and needs checking by someone who knows the local moths |
 | | | **Make a first version with `cehbio species-list --taxon moths`**: the moths GBIF has records of in your country or near your site, with a `check` column for species with few records. A starting point: check it before you use it. See [Species lists](species-lists.md) |
 | `species_list_unlikely` | `flag` | species the list marks `unlikely` in a month (a `likelihood` column) can still be guessed; `rank_1_unlikely_this_month` says when the top guess is one. `remove` leaves them out |
+| `species_list_action` | `remove` | how the list is used: `remove` = only species on the list can be guessed; `reweight` = every species can still be guessed, but scores are weighted by the list ([see below](#species-lists-remove-or-reweight)) |
+| `species_list_weights` | `1,0.5,0.1` | `reweight`: the weight for a species expected that month, on the list but not expected that month, and not on the list |
+| `species_sure_score` | | a score you chose from expert checks: adds `species_sure` and `track_species_sure` (True when the score is at least this). Below it, have the species checked or report the insect at genus or family |
+| `keep_guesses` | `50` | the model's own top guesses kept for each insect, before any list, so you can [change the list later](#change-the-species-list-after-a-run) without running again. `0` = don't keep them |
 | `ring_light` | `auto` with `--device lepisense`, otherwise off | find the ring light in each night's photos and remove boxes on it (see below); or a `<deployment>_ring_light.json` to use; `""` = off |
 | `ring_light_action` | `remove` | `flag` keeps boxes on the ring, marked in `masked_as` (they're still left out of labelling) |
 | `mask` | | mask image of areas to ignore (see below) |
@@ -223,6 +227,35 @@ filters:
 
 **Start with `action: flag`.** Check what a rule catches before switching to `remove`. Removed boxes can't be got back without re-running, though every photo records how many were removed (`n_boxes_removed_by_filters`). Rules checked at `stage: detection` save time, because removed boxes are never classified.
 
+## Species lists: remove or reweight
+
+A species list helps the model in two ways: it stops it naming moths that don't live there, and it settles close calls in favour of species that do. There are two ways to use one:
+
+- **`remove`** (the default): only species on the list can be guessed. Simple, but a species missing from the list can never be named, however clear the photo. Lists made from records miss a lot: rarely recorded species (many micro-moths), migrants and new arrivals.
+- **`reweight`**: every species can still be guessed, but each score is multiplied by a weight and then rescaled so the scores add up to 1. By default the weights are 1 for a species expected that month, 0.5 for one on the list but not expected that month, and 0.1 for one not on the list. A species not on the list can still come top, but only when the model is much surer of it than of any listed species.
+
+```bash
+cehbio run images ... --set species_list=my_moths.csv --set species_list_action=reweight
+```
+
+With `reweight`, the `regional_species_rank_..._confidence` columns are the weighted scores, not the model's own. Either way, the wider and better your list, the more it helps: check it with someone who knows the local moths ([Species lists](species-lists.md)).
+
+## Change the species list after a run
+
+Each run keeps the model's own top 50 guesses for every insect, before any list (in `working/<deployment>_species_guesses.parquet`). So you can try another list, or none, in seconds, without running the models again:
+
+```bash
+cehbio apply-list images --folder E:/trap_photos --project farm1 --deployment trap-1 --species-list better_list.csv
+cehbio apply-list images ... --species-list better_list.csv --action reweight
+cehbio apply-list images ... --species-list none          # back to the model's own guesses
+```
+
+It rewrites the species columns of the results (the species guesses, `track_species`, `rank_1_unlikely_this_month` and `species_sure`) and notes what it did in `<deployment>_qa.json`. The scores can differ very slightly from a fresh run with the same list, because reweighting rescales over the 50 kept guesses rather than every species the model knows. If you combine the run again later, apply the list again too.
+
+## How sure is the species?
+
+Species scores are often too sure of themselves: a moth with a top score of 0.9 is not right 9 times in 10. A score is most often wrong for species the model saw few photos of while learning, look-alike species, worn or blurred moths, and insects that aren't moths. Have experts check a sample from your own sites (see [Manual validation](validation.md)), and use what they find to choose a score above which you trust a name. Set it with `--set species_sure_score=...`: insects at or above it get `species_sure` = True (and tracks `track_species_sure`), so they're easy to pick out. Report the rest at genus or family, or have them checked.
+
 ## Results
 
 In your results folder, under `images/<project>/<deployment>/` (see [Your results folder](running.md#your-results-folder)):
@@ -248,6 +281,7 @@ The main columns:
 | `regional_species_rank_1_name` ... `_5_name`, `..._confidence` | species guesses, best first |
 | `track_id`, `tracking_decision` | which track the crop belongs to, and why |
 | `track_species`, `track_species_score` | the species for the whole track, from all its photos (see below): use this rather than each photo's own guess |
+| `species_sure`, `track_species_sure` | only with `species_sure_score`: the crop's top score, or the track's score, is at least that |
 | `previous_image`, `best_match_crop`, `total_cost` | its best match in the previous photo |
 | `filters` | names of the filters it matched (flagged) |
 | `n_boxes_detected`, `n_boxes_masked`, `n_boxes_removed_by_filters`, `n_boxes_over_cap` | what happened to the photo's boxes |

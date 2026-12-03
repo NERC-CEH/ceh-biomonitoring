@@ -355,3 +355,83 @@ def test_ring_light_not_found_warns(tmp_path, capsys):
     out = ringlight.after_combine(tmp_path, "dep1")
     assert out["ring_light"]["found_directly"] == 0 and "mask" in out["ring_light"]["warning"]
     assert "WARNING" in capsys.readouterr().out
+
+
+def _list(tmp_path):
+    f = tmp_path / "list.csv"
+    pd.DataFrame({"species": ["Noctua pronuba", "Noctua pronuba", "Agrotis exclamationis"],
+                  "month": [6, 7, 7], "likelihood": ["expected", "expected", "expected"]}).to_csv(f, index=False)
+    return f
+
+
+def test_reweight_keeps_unlisted_species_but_favours_expected(tmp_path):
+    from ceh_biomonitoring.species_lists import SpeciesList, norm, rank_with_list
+    sl = SpeciesList(_list(tmp_path))
+    names = ["Spodoptera exigua", "Noctua pronuba", "Agrotis exclamationis"]
+    normed = [norm(n) for n in names]
+    # remove: the migrant can't be guessed
+    top = rank_with_list(names, [0.6, 0.3, 0.1], normed, sl, 6, "remove", True, (1, .5, .1), 3)
+    assert [n for n, _ in top] == ["Noctua pronuba"]
+    # reweight: a close call goes to the expected species...
+    top = rank_with_list(names, [0.6, 0.3, 0.1], normed, sl, 6, "reweight", True, (1, .5, .1), 3)
+    assert top[0][0] == "Noctua pronuba" and abs(sum(s for _, s in top) - 1) < 1e-9
+    assert "Spodoptera exigua" in [n for n, _ in top]          # still there, just lower
+    # ...but a very sure migrant still wins
+    top = rank_with_list(names, [0.98, 0.01, 0.01], normed, sl, 6, "reweight", True, (1, .5, .1), 3)
+    assert top[0][0] == "Spodoptera exigua"
+    # in July Agrotis is expected (1), in June it is only on the list (0.5)
+    june = dict(rank_with_list(names, [0, .5, .5], normed, sl, 6, "reweight", True, (1, .5, .1), 3))
+    assert june["Noctua pronuba"] > june["Agrotis exclamationis"]
+
+
+def test_sure_flags():
+    from ceh_biomonitoring.pipelines.images.tracking import add_sure
+    ready = pd.DataFrame({"track_id": ["T1", "T2"], "regional_species_rank_1_confidence": [0.97, 0.5]})
+    tracks = pd.DataFrame({"track_id": ["T1", "T2"], "track_species_score": [0.96, 0.9]})
+    r, t = add_sure(ready, tracks, None)
+    assert "species_sure" not in r
+    r, t = add_sure(ready, tracks, 0.95)
+    assert list(r["species_sure"]) == [True, False] and list(t["track_species_sure"]) == [True, False]
+
+
+def test_apply_list_after_the_run(tmp_path):
+    from ceh_biomonitoring.pipelines.images import relist
+    d = tmp_path / "dep1"
+    (d / "working" / "chunks" / "c1_keep").mkdir(parents=True)
+    rows = [("p1.jpg", "crop_1", "T1"), ("p2.jpg", "crop_1", "T1"), ("p2.jpg", "crop_2", "T2")]
+    ready = pd.DataFrame({"image_path": [r[0] for r in rows], "crop_status": [r[1] for r in rows],
+                          "track_id": [r[2] for r in rows],
+                          "image_datetime": pd.to_datetime(["2026-06-01 23:00", "2026-06-01 23:10", "2026-06-01 23:10"]),
+                          "regional_species_rank_1_name": ["Spodoptera exigua"] * 3,
+                          "regional_species_rank_1_confidence": [0.6] * 3,
+                          "regional_species_rank_2_name": ["Noctua pronuba"] * 3,
+                          "regional_species_rank_2_confidence": [0.3] * 3})
+    ready.to_parquet(d / "dep1_analysis_ready.parquet")
+    pd.DataFrame({"track_id": ["T1", "T2"], "regional_species_rank_1_name": ["Spodoptera exigua"] * 2,
+                  "track_species": ["Spodoptera exigua"] * 2}).to_parquet(d / "dep1_tracks.parquet")
+    ready.drop(columns="track_id").to_parquet(d / "dep1_detections.parquet")
+    (d / "dep1_qa.json").write_text("{}")
+    g = pd.DataFrame([{"image_path": p, "crop_status": c, "rank": i + 1, "species": sp, "score": sc}
+                      for p, c, _ in rows for i, (sp, sc) in enumerate(
+                          [("Spodoptera exigua", 0.6), ("Noctua pronuba", 0.3), ("Agrotis exclamationis", 0.1)])])
+    g.to_parquet(d / "working" / "chunks" / "c1_keep" / "species_guesses.parquet")
+    lst = _list(tmp_path)
+
+    note = relist.apply(d, "dep1", str(lst), "remove")
+    r = pd.read_parquet(d / "dep1_analysis_ready.parquet")
+    assert set(r["regional_species_rank_1_name"]) == {"Noctua pronuba"}
+    assert r["regional_species_rank_2_name"].isna().all()        # Agrotis isn't on the June list
+    t = pd.read_parquet(d / "dep1_tracks.parquet")
+    assert set(t["track_species"]) == {"Noctua pronuba"} and note["crops"] == 3
+    assert pd.read_parquet(d / "dep1_detections.parquet")["regional_species_rank_1_name"].iloc[0] == "Noctua pronuba"
+    assert json.loads((d / "dep1_qa.json").read_text())["species_list_applied"]["action"] == "remove"
+
+    relist.apply(d, "dep1", str(lst), "reweight", (1, .5, .1), True, 0.95)
+    r = pd.read_parquet(d / "dep1_analysis_ready.parquet")
+    assert r["regional_species_rank_1_name"].iloc[0] == "Noctua pronuba"      # 0.3 vs 0.06: expected wins
+    assert "species_sure" in r and not r["species_sure"].any()
+
+    relist.apply(d, "dep1", None)                                  # back to the model's own guesses
+    r = pd.read_parquet(d / "dep1_analysis_ready.parquet")
+    assert r["regional_species_rank_1_name"].iloc[0] == "Spodoptera exigua"
+    assert abs(r["regional_species_rank_1_confidence"].iloc[0] - 0.6) < 1e-6

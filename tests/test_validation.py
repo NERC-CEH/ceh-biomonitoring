@@ -567,3 +567,30 @@ def test_common_names_must_point_at_one_species_and_can_be_turned_off(tmp_path):
         gbif.add_common_names(table, two)
     assert gbif.common_names_file(None, "Lepidoptera", "GB", "none") is None
     assert gbif.common_names_file(None, "Lepidoptera", "GB", two) == two
+
+
+def test_gbif_common_names_pick_language_country_and_drop_clashes():
+    import pandas as pd
+    from ceh_biomonitoring.validation import gbif
+
+    class FakeBB:
+        workers = 2
+        names = {1: [["Fiancée", "fra", ""], ["Hibou", "fra", "FR"], ["Hibou", "fra", ""],
+                     ["Large Yellow Underwing", "eng", "GB"]],
+                 2: [["Hibou", "fra", ""]],                        # clashes with species 1's name
+                 3: [["Noctuelle", "fra", ""], ["Noctuelle", "fra", ""], ["Autre", "fra", "FR"]],
+                 4: [["Only English", "eng", ""]]}
+
+        def vernacular(self, key):
+            return self.names.get(int(key), [])
+
+        def save_vernacular(self):
+            pass
+
+    t = pd.DataFrame({"species": ["A a", "B b", "C c", "D d", ""], "speciesKey": [1, 2, 3, 4, 5]})
+    got = gbif.gbif_common_names(t, "FR", "fra", FakeBB())
+    assert dict(zip(got["scientific_name"], got["common_name"])) == {"C c": "Autre"}   # same-country wins
+    assert gbif.language_for("FR") == "fra" and gbif.language_for("SG") == "eng"
+    assert gbif.language_for("FR", "en") == "eng"
+    assert gbif.common_names_file(None, "Lepidoptera", "FR") == "gbif"
+    assert gbif.common_names_file(None, "Lepidoptera", "FR", "none") is None

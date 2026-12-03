@@ -149,6 +149,32 @@ class Backbone:
             self._dirty = True
         return rec
 
+    def vernacular(self, key) -> list[list]:
+        """GBIF's common names for a taxon: [[name, language, country], ...] (cached)."""
+        if key is None or str(key) in ("", "nan", "None", "<NA>"):
+            return []
+        k = str(int(float(key)))
+        if not hasattr(self, "_vern"):
+            self._vern = self._load("vernacular.json")
+        if k in self._vern:
+            return self._vern[k]
+        r = self._get(f"species/{k}/vernacularNames", limit=500)
+        if r is None:
+            return []                                    # not reachable: asked again next time
+        got = [[x.get("vernacularName"), x.get("language") or "", x.get("country") or ""]
+               for x in r.get("results", []) if x.get("vernacularName")]
+        with self._lock:
+            self._vern[k] = got
+            self._vern_dirty = True
+        return got
+
+    def save_vernacular(self) -> None:
+        if getattr(self, "_vern_dirty", False):
+            tmp = self.dir / "vernacular.json.tmp"
+            tmp.write_text(json.dumps(self._vern, ensure_ascii=False), encoding="utf-8")
+            tmp.replace(self.dir / "vernacular.json")
+            self._vern_dirty = False
+
     def match(self, name: str) -> dict | None:
         n = norm(name)
         if not n:
@@ -288,8 +314,65 @@ def mothbot_taxon(rec: dict | None, name: str = "", extra_ranks: dict | None = N
 # merges rows with the same key). `cehbio validate collect` turns labels picked from those rows back into the
 # scientific name. Common names come from a CSV (--common-names, columns common_name and scientific_name, family
 # optional), or from an organisation's plug-in: a file common_names_<taxon>_<ISO2>.csv, e.g.
-# common_names_Lepidoptera_GB.csv, in its "ceh_biomonitoring.data" package. GBIF's own vernacular names are not
-# used for this: they are often wrong for genera and families, and patchy for species.
+# common_names_Lepidoptera_GB.csv, in its "ceh_biomonitoring.data" package. Elsewhere they come from GBIF, in the
+# country's main language (--common-names-language to choose another): species only (GBIF's names for genera and
+# families are often wrong), the name most sources agree on, preferring ones given for that country. GBIF's
+# names are patchy (many tropical moths have none) and not always the ones people use locally, so a checked
+# list of your own, when there is one, is better.
+
+# Each country's main language, as GBIF writes it (ISO 639-2). Anywhere not listed uses English.
+LANGUAGES = {
+    "FR": "fra", "BE": "fra", "LU": "fra", "MC": "fra", "CH": "deu", "DE": "deu", "AT": "deu", "LI": "deu",
+    "NL": "nld", "DK": "dan", "SE": "swe", "NO": "nor", "FI": "fin", "IS": "isl", "EE": "est", "LV": "lav",
+    "LT": "lit", "PL": "pol", "CZ": "ces", "SK": "slk", "HU": "hun", "SI": "slv", "HR": "hrv", "RS": "srp",
+    "BA": "bos", "ME": "srp", "MK": "mkd", "AL": "sqi", "BG": "bul", "RO": "ron", "MD": "ron", "UA": "ukr",
+    "BY": "bel", "RU": "rus", "GR": "ell", "CY": "ell", "TR": "tur", "IT": "ita", "SM": "ita", "VA": "ita",
+    "ES": "spa", "PT": "por", "BR": "por", "AO": "por", "MZ": "por", "CV": "por", "MX": "spa", "GT": "spa",
+    "HN": "spa", "SV": "spa", "NI": "spa", "CR": "spa", "PA": "spa", "CU": "spa", "DO": "spa", "CO": "spa",
+    "VE": "spa", "EC": "spa", "PE": "spa", "BO": "spa", "CL": "spa", "AR": "spa", "UY": "spa", "PY": "spa",
+    "JP": "jpn", "CN": "zho", "TW": "zho", "KR": "kor", "TH": "tha", "VN": "vie", "ID": "ind", "MY": "msa",
+    "IL": "heb", "IR": "fas", "SA": "ara", "EG": "ara", "MA": "ara", "DZ": "ara", "TN": "ara",
+}
+LANGUAGE_CODES = {"en": "eng", "fr": "fra", "de": "deu", "nl": "nld", "es": "spa", "pt": "por", "it": "ita",
+                  "da": "dan", "sv": "swe", "no": "nor", "nb": "nob", "nn": "nno", "fi": "fin", "pl": "pol",
+                  "cs": "ces", "cy": "cym", "ga": "gle", "ja": "jpn", "zh": "zho", "th": "tha", "ms": "msa",
+                  "id": "ind", "ru": "rus", "uk": "ukr", "el": "ell", "tr": "tur", "hu": "hun", "ro": "ron"}
+
+
+def language_for(iso2: str | None, language: str | None = None) -> str:
+    """The language for GBIF common names: the one given (2 or 3 letters), else the country's, else English."""
+    if language:
+        lang = str(language).strip().lower()
+        return LANGUAGE_CODES.get(lang, lang)
+    return LANGUAGES.get(str(iso2 or "").upper(), "eng")
+
+
+def gbif_common_names(table: pd.DataFrame, iso2: str | None, language: str, bb: "Backbone") -> pd.DataFrame:
+    """common_name, scientific_name for the species in a list, from GBIF's vernacular names in one language.
+    A name GBIF gives two species is left out for both (a label must turn back into one species)."""
+    sp = table[table["species"].fillna("").astype(str).str.count(" ") >= 1]
+    keys = sp["speciesKey"] if "speciesKey" in sp else sp["taxonKey"]
+    pairs = [(str(s), k) for s, k in zip(sp["species"], keys) if pd.notna(k)]
+    pairs = list(dict(pairs).items())
+    with ThreadPoolExecutor(bb.workers) as ex:
+        got = list(ex.map(lambda pk: bb.vernacular(pk[1]), pairs))
+    bb.save_vernacular()
+    lang2 = {v: k for k, v in LANGUAGE_CODES.items()}.get(language, "")
+    rows = []
+    for (sci, _), names in zip(pairs, got):
+        mine = [(n.strip(), c) for n, lg, c in names if n and str(lg).lower() in (language, lang2)]
+        if not mine:
+            continue
+        votes: dict = {}
+        for n, c in mine:
+            v = votes.setdefault(n.casefold(), {"name": n, "n": 0, "here": False})
+            v["n"] += 1
+            v["here"] |= str(c).upper() == str(iso2 or "").upper()
+        best = max(votes.values(), key=lambda v: (v["here"], v["n"], v["name"][:1].isupper(), -len(v["name"])))
+        rows.append({"common_name": best["name"], "scientific_name": sci})
+    out = pd.DataFrame(rows, columns=["common_name", "scientific_name"])
+    dup = out["common_name"].str.casefold().duplicated(keep=False)
+    return out[~dup].reset_index(drop=True)
 COMMON_LABEL = re.compile(r"^(?P<common>.+?) \((?P<scientific>[^()]+)\)$")
 
 
@@ -305,26 +388,28 @@ def split_common_name_label(label) -> tuple[str, str] | None:
 
 def common_names_file(settings=None, taxon: str | None = None, iso2: str | None = None,
                       own: str | None = None) -> str | None:
-    """Where the common names come from: own (a CSV, or 'none'), the validation.common_names setting, or a
-    plug-in's common_names_<taxon>_<ISO2>.csv. None if there are none."""
+    """Where the common names come from: own (a CSV, 'gbif' or 'none'), the validation.common_names setting, a
+    plug-in's common_names_<taxon>_<ISO2>.csv, else 'gbif' (GBIF's names in the country's language) when the
+    country is known. None if there are none."""
     from importlib import metadata, resources
     own = own or (settings.get("validation.common_names") if settings is not None else None)
     if own:
         return None if str(own).lower() == "none" else str(own)
-    if not (taxon and iso2):
+    if not iso2:
         return None
     for ep in metadata.entry_points(group="ceh_biomonitoring.data"):
         f = resources.files(ep.value).joinpath(f"common_names_{taxon}_{iso2.upper()}.csv")
-        if f.is_file():
+        if taxon and f.is_file():
             return str(f)
-    return None
+    return "gbif"
 
 
-def add_common_names(table: pd.DataFrame, names_csv: str) -> tuple[pd.DataFrame, dict]:
+def add_common_names(table: pd.DataFrame, names_csv) -> tuple[pd.DataFrame, dict]:
     """The species list with a 'Common name (Genus species)' row for each common name in names_csv.
     The scientific row gets the common name as its vernacularName; a scientific name that isn't on the list
     (e.g. an aggregate such as 'Mesapamea secalis agg.') is added as a row without keys."""
-    names = pd.read_csv(names_csv, dtype=str, encoding="utf-8-sig").fillna("")
+    names = (names_csv.astype(str) if isinstance(names_csv, pd.DataFrame)
+             else pd.read_csv(names_csv, dtype=str, encoding="utf-8-sig")).fillna("")
     if not {"common_name", "scientific_name"} <= set(names.columns):
         raise SystemExit(f"{names_csv} needs common_name and scientific_name columns")
     names = names[(names["common_name"].str.strip() != "") & (names["scientific_name"].str.strip() != "")]
@@ -366,7 +451,8 @@ def add_common_names(table: pd.DataFrame, names_csv: str) -> tuple[pd.DataFrame,
     out = pd.concat([t, pd.DataFrame(new, columns=COLUMNS)], ignore_index=True)
     for c in [c for c in COLUMNS if c.endswith("Key")]:
         out[c] = pd.to_numeric(out[c], errors="coerce").astype("Int64")
-    return out, {"common_names": str(names_csv), "common_name_rows": len(names), "added_taxa": added_taxa}
+    source = names_csv.attrs.get("source", "GBIF") if isinstance(names_csv, pd.DataFrame) else str(names_csv)
+    return out, {"common_names": source, "common_name_rows": len(names), "added_taxa": added_taxa}
 
 
 # --------------------------------------------------------------------- building a list

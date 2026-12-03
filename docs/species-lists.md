@@ -39,6 +39,8 @@ What GBIF sends is cached for 6 months, so you can make the list again offline (
    The same file works with `birds`, `bats` and `images`. Each pipeline's guide says what it does with the list ([Birds](birds.md), [Bats](bats.md), [Images](images.md#settings)).
 3. **Give it to experts** labelling a sample: `cehbio validate ... --species-list costa_rica_moths.csv` ([Manual validation](validation.md)).
 
+For moth photos you can also choose how the list is used (`species_list_action`: `remove`, the default, or `reweight`, which lets a species missing from the list still be named when the model is very sure), and change the list after a run with `cehbio apply-list` ([Images](images.md#species-lists-remove-or-reweight)).
+
 Any CSV with a `species` column of scientific names works as a list, so you can also use a checklist you already have. A list can also have a `month` column, so each recording or photo uses its own month's species, and a `likelihood` column marking a species `unlikely` in a month (see the pipeline guides).
 
 ## Places with few records

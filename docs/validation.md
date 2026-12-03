@@ -137,6 +137,16 @@ to_experts/singapore/dep000145/2026-11-18_model_provenance.csv   every crop back
 
 Older image results (the INSPIRE / AMBER outputs, with names like `top_species_prediction`) work too, and crop ids match the earlier labelling pipeline's, so crops chosen in earlier Mothbot rounds can be excluded. `--min-crop-area` and `--max-crop-area` leave out crops by size; `--for all` packages every crop.
 
+### Common names
+
+Mothbot only searches species lists by scientific name. So that an expert can also type a common name, each species with one gets a second entry, e.g. "Large Yellow Underwing (Noctua pronuba)". `collect` turns the answers back into scientific names. Where the names come from:
+
+1. `--common-names names.csv`: your own (columns `common_name` and `scientific_name`). Best, when you have a checked list.
+2. Your organisation's list for the country, if its plug-in has one.
+3. Otherwise **GBIF's common names, in the country's main language** (English where it doesn't know the language). `--common-names-language fr` (or `en`, `es`, `pt`, ...) chooses another. Only species get them; a name GBIF gives two species is left out, since it couldn't be turned back into one.
+
+**GBIF's common names are patchy.** Many tropical moths have none, some are the names used in another country (GBIF's English name for *Noctua pronuba* is "European Yellow Underwing", not the British "Large Yellow Underwing"), and a few are wrong. Tell your expert to type the scientific name if a common name looks odd. `--common-names none` turns them off.
+
 ### Keeping up with Mothbot
 
 Packages follow [Mothbot Classify](https://github.com/Digital-Naturalism-Laboratories/mothbot-classify) (the labelling site) and [Mothbot Process](https://github.com/Digital-Naturalism-Laboratories/Mothbot_Process)'s machine-ID fields as they were when the format was last checked (`MOTHBOT` in `platforms/mothbot.py`; `cehbio versions` shows it). `cehbio update` asks GitHub for the newest of both and says when either has changed, so the format can be checked against the new version (their `docs/mothbox-next-package.md` and `src/features/mothbox-next/records.ts`), and the dates in `MOTHBOT` moved on.

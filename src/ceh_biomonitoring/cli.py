@@ -377,6 +377,36 @@ def cmd_combine(args):
     _finished(qa, runner.paths(s, p, args.place, args.deployment), args.deployment)
 
 
+def cmd_apply_list(args):
+    """Apply a species list (or none) to a finished moth run, without running the models again."""
+    from .species_lists import keep_unlikely, list_action, list_weights
+    s = _settings(args)
+    _where(s, args, need_source=False)
+    p = pipelines.get(args.pipeline)
+    if p.name != "images":
+        raise SystemExit("apply-list works on moth photo runs (images). For birds and bats, the species list is "
+                         "applied to the results as they are: run again with --set species_list=<file>.")
+    rp = runner.paths(s, p, args.place, args.deployment)
+    saved = runner.load_run_params(s, p, args.place, args.deployment)
+    over = {k: v for k, v in (("species_list_action", args.action), ("species_list_weights", args.weights),
+                              ("species_list_unlikely", args.unlikely), ("species_sure_score", args.sure_score))
+            if v is not None}
+    params = {**saved, **over}
+    lst = None if str(args.species_list).lower() == "none" else args.species_list
+    if lst and not Path(lst).exists():
+        raise SystemExit(f"Can't find the species list {lst}")
+    from .pipelines.images import relist
+    note = relist.apply(rp.root, args.deployment, lst, list_action(params), list_weights(params),
+                        keep_unlikely(params), params.get("species_sure_score"))
+    how = ("no list: the model's own guesses" if not lst else
+           f"{Path(lst).name}, " + ("reweighted " + "/".join(f"{w:g}" for w in note["weights"])
+                                    if note["action"] == "reweight" else "only species on the list"))
+    print(f"Species list applied to {args.deployment} ({how}): {note['crops']:,} insects, {note['tracks']:,} tracks.\n"
+          f"Updated in {rp.root}: the species columns of {args.deployment}_analysis_ready.parquet, "
+          f"_tracks.parquet and _detections, and a note in {args.deployment}_qa.json. "
+          f"Run it again with another list (or 'none') at any time.")
+
+
 def cmd_models(args):
     from . import modelstore
     from .pipelines.images import MODEL_LIST, NOTICE, latest
@@ -526,6 +556,20 @@ def build_parser() -> argparse.ArgumentParser:
     from .reporting.html import add_command as _add_report
     _add_report(sub, common)
     sub.add_parser("combine", parents=[common, dep], help="merge chunk outputs + QA").set_defaults(func=cmd_combine)
+    al = sub.add_parser("apply-list", parents=[common, dep],
+                        help="moths: change the species list of a finished run, without running the models again",
+                        description="Applies a species list (or 'none') to the guesses a moth run kept for every "
+                                    "insect, and rewrites the species columns of its results. The models aren't run "
+                                    "again, so it takes seconds. If you combine the run again later, apply the list "
+                                    "again too.")
+    al.add_argument("--species-list", required=True, help="CSV with a 'species' column (and optionally month and "
+                    "likelihood), or 'none' for the model's own guesses")
+    al.add_argument("--action", choices=["remove", "reweight"], help="remove: only species on the list; reweight: "
+                    "every species, scores weighted by the list (default: as the run was set)")
+    al.add_argument("--weights", help="reweight: expected that month, on the list, not on the list (default 1,0.5,0.1)")
+    al.add_argument("--unlikely", choices=["flag", "remove"], help="species the list marks unlikely that month")
+    al.add_argument("--sure-score", type=float, help="adds species_sure / track_species_sure at this score (one you chose from expert checks)")
+    al.set_defaults(func=cmd_apply_list)
 
     # Plug-ins (e.g. the internal repo) add commands via entry-point group "ceh_biomonitoring.commands":
     # each entry point is a function add(subparsers, common_parser) that registers its own sub-command.
