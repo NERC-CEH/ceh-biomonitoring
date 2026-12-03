@@ -247,37 +247,65 @@ cehbio_upload <- function(folder = NULL, country = NULL, deployment = NULL, data
   if (!yes && !grepl("^y", tolower(.need_answer("\nStart uploading? (yes/no) ", "no")))) { message("Cancelled."); return(invisible(NULL)) }
 
   base <- list(name = name, country = bucket, deployment = dep_id, data_type = data_type)
-  counts <- c(uploaded = 0, `already there` = 0, failed = 0)
-  batches <- split(seq_along(files), ceiling(seq_along(files) / max(1, parallel)))
-  n_done <- 0
-  for (b in batches) {
-    links <- rep(NA_character_, length(b)); types <- unname(vapply(files[b], .file_type, ""))
-    for (k in seq_along(b)) {
-      f <- files[b[k]]
-      if (check_remote) {
-        there <- tryCatch(.svc_exists(svc, base, basename(f)), error = function(e) { .log(logp, f, "CHECK_REMOTE", "FAIL", conditionMessage(e)); NA })
-        if (isTRUE(there)) { .log(logp, f, "CHECK_REMOTE", "OK", "exists=True"); counts[["already there"]] <- counts[["already there"]] + 1; next }
-        if (identical(there, FALSE)) .log(logp, f, "CHECK_REMOTE", "OK", "exists=False")
+  # one pass over some files, `parallel` at a time; returns the counts and the files that failed
+  run_pass <- function(files, parallel, every) {
+    counts <- c(uploaded = 0, `already there` = 0, failed = 0)
+    failed <- character()
+    batches <- split(seq_along(files), ceiling(seq_along(files) / max(1, parallel)))
+    n_done <- 0
+    for (b in batches) {
+      links <- rep(NA_character_, length(b)); types <- unname(vapply(files[b], .file_type, ""))
+      for (k in seq_along(b)) {
+        f <- files[b[k]]
+        if (check_remote) {
+          there <- tryCatch(.svc_exists(svc, base, basename(f)), error = function(e) { .log(logp, f, "CHECK_REMOTE", "FAIL", conditionMessage(e)); NA })
+          if (isTRUE(there)) { .log(logp, f, "CHECK_REMOTE", "OK", "exists=True"); counts[["already there"]] <- counts[["already there"]] + 1; next }
+          if (identical(there, FALSE)) .log(logp, f, "CHECK_REMOTE", "OK", "exists=False")
+        }
+        links[k] <- tryCatch({ l <- .svc_link(svc, base, basename(f), types[k]); .log(logp, f, "PRESIGN", "OK"); l },
+                             error = function(e) { .log(logp, f, "PRESIGN", "FAIL", conditionMessage(e)); NA })
+        if (is.na(links[k])) { counts[["failed"]] <- counts[["failed"]] + 1; failed <- c(failed, f) }
       }
-      links[k] <- tryCatch({ l <- .svc_link(svc, base, basename(f), types[k]); .log(logp, f, "PRESIGN", "OK"); l },
-                           error = function(e) { .log(logp, f, "PRESIGN", "FAIL", conditionMessage(e)); NA })
-      if (is.na(links[k])) counts[["failed"]] <- counts[["failed"]] + 1
-    }
-    go <- which(!is.na(links) & grepl("^https?://", links, ignore.case = TRUE))
-    if (length(go)) {
-      res <- .put_many(links[go], files[b[go]], types[go])
-      for (j in seq_along(go)) {
-        f <- files[b[go[j]]]
-        if (res$ok[j]) { .log(logp, f, "UPLOAD", "OK"); counts[["uploaded"]] <- counts[["uploaded"]] + 1 }
-        else { .log(logp, f, "UPLOAD", "FAIL", res$why[j]); counts[["failed"]] <- counts[["failed"]] + 1 }
+      go <- which(!is.na(links) & grepl("^https?://", links, ignore.case = TRUE))
+      if (length(go)) {
+        res <- .put_many(links[go], files[b[go]], types[go])
+        for (j in seq_along(go)) {
+          f <- files[b[go[j]]]
+          if (res$ok[j]) { .log(logp, f, "UPLOAD", "OK"); counts[["uploaded"]] <- counts[["uploaded"]] + 1 }
+          else { .log(logp, f, "UPLOAD", "FAIL", res$why[j]); counts[["failed"]] <- counts[["failed"]] + 1; failed <- c(failed, f) }
+        }
+      }
+      n_done <- n_done + length(b)
+      if (n_done %% every < length(b) || n_done == length(files)) {
+        parts <- sprintf("%d uploaded", counts[["uploaded"]])
+        if (counts[["already there"]]) parts <- c(parts, sprintf("%d already there", counts[["already there"]]))
+        if (counts[["failed"]]) parts <- c(parts, sprintf("%d to try again", counts[["failed"]]))
+        message(sprintf("  %d of %d files: %s", n_done, length(files), paste(parts, collapse = ", ")))
       }
     }
-    n_done <- n_done + length(b)
-    if (n_done %% 25 < length(b) || n_done == length(files))
-      message(sprintf("  %d/%d done: %s", n_done, length(files), paste(names(counts)[counts > 0], counts[counts > 0], collapse = ", ")))
+    list(counts = counts, failed = failed)
   }
-  message("\nFinished: ", paste(names(counts), counts, collapse = ", "), "\nLog: ", logp)
-  if (counts[["failed"]]) message("Some files failed. Run the same command again to retry just those.")
+  r <- run_pass(files, parallel, 25)
+  counts <- r$counts
+  if (length(r$failed)) {
+    # a slow or patchy connection: one more go at the files that failed, one at a time
+    n <- length(r$failed)
+    message("\n", n, if (n == 1) " file" else " files", " didn't go through (usually a dropped connection). Trying ",
+            if (n == 1) "it" else "them", " again, one at a time ...")
+    again <- run_pass(r$failed, 1, 10)
+    counts[["uploaded"]] <- counts[["uploaded"]] + again$counts[["uploaded"]]
+    counts[["already there"]] <- counts[["already there"]] + again$counts[["already there"]]
+    counts[["failed"]] <- length(again$failed)
+  }
+  shown <- counts[counts > 0]
+  message("\nFinished: ", paste(shown, names(shown), collapse = ", "), "\nLog: ", logp)
+  if (counts[["failed"]]) {
+    message(counts[["failed"]], if (counts[["failed"]] == 1) " file" else " files",
+            " still didn't go through. Nothing is lost: run the same command again later, ",
+            "and only those files are tried. If they keep failing, a slower but steadier upload often helps: parallel = 2")
+  } else {
+    message("Everything is uploaded.")
+  }
   invisible(counts)
 }
 

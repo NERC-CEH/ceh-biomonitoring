@@ -21,6 +21,7 @@ class FakeService:
     calls: list = []
     stored: set = set()
     fail_once: set = set()
+    fail_always: set = set()
 
     def __init__(self, url, username, password):
         self.password = password
@@ -36,6 +37,8 @@ class FakeService:
         return f"https://example.invalid/put/{filename}?X-Amz-Signature=SECRET"
 
     def put(self, link, path, file_type):
+        if path.name in FakeService.fail_always:
+            raise RuntimeError("Read timed out")
         if path.name in FakeService.fail_once:
             FakeService.fail_once.discard(path.name)
             raise RuntimeError("network hiccup")
@@ -45,6 +48,7 @@ class FakeService:
 @pytest.fixture
 def setup(tmp_path, monkeypatch):
     FakeService.calls, FakeService.stored, FakeService.fail_once = [], set(), {"IMG_0002.JPG"}
+    FakeService.fail_always = set()
     monkeypatch.setattr(upload, "UploadService", FakeService)
     monkeypatch.setenv("CEHBIO_UPLOAD_USER", "partner")
     monkeypatch.setenv("CEHBIO_UPLOAD_PASSWORD", "hunter2")
@@ -62,17 +66,23 @@ def setup(tmp_path, monkeypatch):
     return s, args, tmp_path
 
 
-def test_upload_then_resume(setup):
+def test_upload_then_resume(setup, capsys):
     s, args, tmp = setup
+    FakeService.fail_always = {"IMG_0003.jpeg"}                           # a file that never gets through
     upload.run(args, s)
+    out = capsys.readouterr().out
     assert {c[:3] for c in FakeService.calls} == {("tha", "dep000078", "snapshot_images")}
-    assert FakeService.stored == {"IMG_0001.jpg", "IMG_0003.jpeg"}       # 0002 failed once
+    # 0002 failed once and went through on the second try in the same run; 0003 kept failing
+    assert FakeService.stored == {"IMG_0001.jpg", "IMG_0002.JPG"}
+    assert "Trying them again, one at a time" in out and "to try again" in out
+    assert "1 file still didn't go through" in out and "--parallel 2" in out
     logtext = next((tmp / "logs").glob("*.csv")).read_text()
     assert "hunter2" not in logtext and "SECRET" not in logtext, "no password or upload link in the log"
-    FakeService.calls = []
+    FakeService.calls, FakeService.fail_always = [], set()
     upload.run(args, s)                                                   # second run: resume
-    assert [c[3] for c in FakeService.calls] == ["IMG_0002.JPG"], "only the failed file is retried"
+    assert [c[3] for c in FakeService.calls] == ["IMG_0003.jpeg"], "only the failed file is tried"
     assert FakeService.stored == {"IMG_0001.jpg", "IMG_0002.JPG", "IMG_0003.jpeg"}
+    assert "Everything is uploaded." in capsys.readouterr().out
 
 
 def test_inactive_and_unknown_deployments_rejected(setup):

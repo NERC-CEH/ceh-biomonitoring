@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+**Mothbot: label by common name**
+- Mothbot only searches species lists by scientific name. `cehbio validate prepare --common-names names.csv` (columns `common_name` and `scientific_name`) adds a second entry for each of those species, e.g. "Large Yellow Underwing (Noctua pronuba)", so the expert can type either. A scientific name that isn't on the list, such as an aggregate ("Mesapamea secalis agg."), is added. An organisation's plug-in can supply a list for a country (`common_names_<taxon>_<ISO2>.csv`), used by default; `--common-names none` turns it off. A common name given for two species is refused, since the label couldn't be turned back into one.
+- `cehbio validate collect` turns labels picked from those entries back into the scientific name (`expert_label`), keeping the common name in `expert_common_name`.
+- `collect` now also reads answers saved by newer versions of Mothbot (Mothbox Next version 4: `patchID`, `identifierID`, `identifiedAt`). Before, it found none of them.
+
+**Uploading on slow connections**
+- Files that fail (usually a dropped connection) are tried again by themselves at the end of the run, one at a time, before you're asked to run it again. The progress line says plainly how it's going ("100 of 6471 files: 92 uploaded, 8 to try again"), and if any still fail it says why and suggests `--parallel 2` for a patchy connection. The same in R.
+
 **Clearer `cehbio check`**
 - Folders and files that don't exist yet say so, and why that's fine: the results and temporary folders appear the first time you run something, and the credentials file is only needed for an upload login or object-store key.
 

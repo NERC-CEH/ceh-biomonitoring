@@ -341,14 +341,63 @@ def run(args, settings) -> None:
         return
 
     base = {"name": name, "country": bucket, "deployment": dep_id, "data_type": data_type}
+    counts, failed = upload_all(svc, base, files, logp, not args.skip_remote_check, args.parallel)
+    if failed:
+        # a slow or patchy connection: one more go at the files that failed, one at a time
+        n = len(failed)
+        print(f"\n{_files(n)} didn't go through (usually a dropped connection). Trying "
+              f"{'it' if n == 1 else 'them'} again, one at a time ...", flush=True)
+        again, failed = upload_all(svc, base, failed, logp, not args.skip_remote_check, 1, every=10)
+        counts["uploaded"] = counts.get("uploaded", 0) + again.get("uploaded", 0)
+        counts["already there"] = counts.get("already there", 0) + again.get("already there", 0)
+        counts["failed"] = len(failed)
+    counts = {k: v for k, v in counts.items() if v}
+    print("\nFinished: " + ", ".join(f"{v} {k}" for k, v in sorted(counts.items())) + f"\nLog: {logp}")
+    if failed:
+        why = failure_reason(logp, {f.name for f in failed})
+        print(f"{_files(len(failed))} still didn't go through" + (f" ({why})" if why else "") + ". Nothing is lost: "
+              "run the same command again later, and only those files are tried. If they keep failing, a slower "
+              "but steadier upload often helps: add  --parallel 2")
+    else:
+        print("Everything is uploaded.")
+
+
+def _files(n: int) -> str:
+    return f"{n} file" if n == 1 else f"{n} files"
+
+
+def upload_all(svc, base, files, logp, check_remote, parallel, every=25):
+    """Upload files, saying how it's going. Returns (counts, the files that failed)."""
     counts: dict[str, int] = {}
-    with ThreadPoolExecutor(max_workers=args.parallel) as pool:
-        futs = [pool.submit(upload_one, svc, base, f, logp, not args.skip_remote_check) for f in files]
+    failed = []
+    with ThreadPoolExecutor(max_workers=max(1, parallel)) as pool:
+        futs = {pool.submit(upload_one, svc, base, f, logp, check_remote): f for f in files}
         for i, fut in enumerate(as_completed(futs), 1):
             r = fut.result()
             counts[r] = counts.get(r, 0) + 1
-            if i % 25 == 0 or i == len(futs):
-                print(f"  {i}/{len(futs)} done: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())), flush=True)
-    print(f"\nFinished: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())) + f"\nLog: {logp}")
-    if counts.get("failed"):
-        print("Some files failed. Run the same command again to retry just those.")
+            if r == "failed":
+                failed.append(futs[fut])
+            if i % every == 0 or i == len(futs):
+                parts = [f"{counts.get('uploaded', 0)} uploaded"]
+                if counts.get("already there"):
+                    parts.append(f"{counts['already there']} already there")
+                if counts.get("failed"):
+                    parts.append(f"{counts['failed']} to try again")
+                print(f"  {i} of {len(futs)} files: " + ", ".join(parts), flush=True)
+    return counts, failed
+
+
+def failure_reason(logp: Path, names: set[str]) -> str:
+    """The commonest reason in the log for these files' last failure, in plain words."""
+    try:
+        with open(logp, newline="", encoding="utf-8") as f:
+            last = {r["filename"]: r.get("detail", "") for r in csv.DictReader(f)
+                    if r.get("filename") in names and r.get("status") == "FAIL"}
+    except Exception:  # noqa: BLE001
+        return ""
+    text = " ".join(last.values()).lower()
+    if any(w in text for w in ("timed out", "timeout", "connection", "reset", "max retries", "temporarily")):
+        return "the connection dropped or was too slow"
+    if "403" in text or "refused" in text or "not allowed" in text:
+        return "the upload service refused them: see the log"
+    return ""
