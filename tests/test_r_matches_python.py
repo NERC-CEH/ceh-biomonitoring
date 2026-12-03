@@ -137,12 +137,17 @@ def _both(tmp_path, pipeline, project, sites_rows, weather="none", use="noncomme
     return (tmp_path / "py" / pipeline / project / "report" / "data", tmp_path / "r" / pipeline / project / "report" / "data")
 
 
-def test_images_tables_match(tmp_path, monkeypatch):
+@pytest.mark.parametrize("sure", [None, 0.8])
+def test_images_tables_match(tmp_path, monkeypatch, sure):
     monkeypatch.setenv("CEHBIO_CONFIG_DIR", str(tmp_path / "cfg"))
     root = tmp_path / "py"
     _images(root, "trap-a", datetime(2026, 10, 22, 19, 0), 6, 1)       # local clock across the clocks going back
     _images(root, "trap-b", datetime(2026, 5, 9, 21, 0), 4, 2)
     _images(root, "trap-c", datetime(2026, 3, 25, 18, 40), 7, 5)       # no clock given: the clock check decides
+    if sure is not None:                                                # the run's sure score: "sure" moths
+        for dep in ("trap-a", "trap-b", "trap-c"):
+            (root / "images" / "farm" / dep / "working" / "run_params.json").write_text(
+                json.dumps({"params": {"species_sure_score": sure}}))
     py, r = _both(tmp_path, "images", "farm", [
         {"deployment": "trap-c", "latitude": 51.6, "longitude": -1.12, "timezone": "Europe/London"},
         {"deployment": "trap-a", "latitude": 51.6, "longitude": -1.12, "timezone": "Europe/London", "clock": "local",
@@ -158,6 +163,8 @@ def test_images_tables_match(tmp_path, monkeypatch):
     for k in ("how", "caveat", "night", "unit", "weather", "moon", "models", "citations", "notes"):
         assert tp["methods"][k] == tr["methods"][k], k
     assert tp["labels"] == tr["labels"] and tp["style"] == tr["style"]
+    said = any("species score of at least" in line for lines in tp["deployments"].values() for line in lines)
+    assert said == (sure is not None) and ("counts as sure" in tp["methods"]["caveat"]) == (sure is not None)
     ep, er = (pd.read_csv(x / "entoinsights" / "trap-a_combined_results.csv") for x in (py, r))
     assert len(ep) == len(er) and set(ep.columns) == set(er.columns)
 

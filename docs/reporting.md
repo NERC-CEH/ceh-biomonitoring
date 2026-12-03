@@ -33,10 +33,12 @@ cehbio report-data images --project farm1 --sites sites.csv
 | `deployments` | deployment | first and last night, nights and hours worked, files, failed files, individuals, species, place, clock used |
 | `nights` | deployment and night | first and last file, hours worked, files, failed files, individuals and individuals per hour, the moon, and the weather over the hours it was working |
 | `individuals` | individual | an insect followed through photos (a track), a bird's calling event or a bat pass, with its night, name, kind and score |
-| `species` | deployment and species | individuals, nights seen, first and last night, mean and best score |
+| `species` | deployment and species | individuals, nights seen, first and last night, mean and best score; for moths, with a sure score set, `individuals_sure` |
 | `about.json` | | models and versions, weather source and its credit, and every assumption made (e.g. which clock) |
 | `text.json` | | the reports' words with their numbers, and the colours, shared by the Python and R reports |
 | `entoinsights/` | | the results in [EntoInsights](https://github.com/AMI-system/EntoInsights)' format, so its R functions work on them too |
+
+**Sure moth names.** If the moth run had a sure score (`species_sure_score`, or `cehbio apply-list ... --sure-score`), each moth in `individuals` has `sure` (its score is at least that), the `species` table counts them (`individuals_sure`), and the reports say how many moths were named that surely, with a `sure` column in the species table. The rest are best checked by an expert or reported at genus or family. Without a sure score, nothing changes.
 
 **An individual** is the same unit that [manual validation](validation.md) uses:
 

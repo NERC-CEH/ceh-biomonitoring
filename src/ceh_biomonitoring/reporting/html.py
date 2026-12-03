@@ -178,10 +178,12 @@ def _species_section(sp: pd.DataFrame, pipe: str, labels: dict, dep: str) -> str
     tab = pd.DataFrame({"species": names, labels["unit"]: top["individuals"].map("{:,}".format),
                         "nights": top["nights"], "first": top["first_night"], "last": top["last_night"],
                         "mean score": top["score_mean"].map(lambda v: f"{v:.2f}" if pd.notna(v) else "")})
-    out.append(_table(tab, numeric=(labels["unit"], "nights", "mean score")))
+    if "individuals_sure" in top.columns:            # named with at least the sure score (see the methods)
+        tab["sure"] = top["individuals_sure"].map("{:,}".format).to_numpy()
+    out.append(_table(tab, numeric=(labels["unit"], "nights", "mean score", "sure")))
     full = sp.sort_values("individuals", ascending=False)
     keep = [c for c in ("taxon", "common_name", "individuals", "nights", "first_night", "last_night", "score_mean",
-                        "score_max", "unlikely_this_month") if c in full.columns]
+                        "score_max", "unlikely_this_month", "individuals_sure") if c in full.columns]
     out.append(f"<p>{len(full):,} {title.lower()} in all. " +
                _download(full[keep], f"{dep}_species.csv", "Download the full list (CSV)") + "</p>")
     return "\n".join(out)

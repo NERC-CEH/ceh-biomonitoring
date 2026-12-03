@@ -34,6 +34,9 @@
                "suggested the species. Calls of the same species in one recording, with pauses of up to a second,",
                "count as one bat pass."))
 
+.SURE <- paste(" A moth's name counts as sure when its species score is at least %s. Even above that some names are",
+               "wrong, so the species should still be checked.")
+
 .CAVEAT <- paste("These identifications were made by computer models that are still in development. Treat every species",
                  "as a suggestion until an expert has checked it. The score next to each one is the model's own",
                  "confidence, not a measure of how often it is right: a low score means it was unsure, and a name from",
@@ -119,6 +122,14 @@
       if (d$individuals) lines <- c(lines, paste0(round(100 * moths / d$individuals), "% of the insects were moths",
         if (nrow(others)) paste0("; the commonest other group was ", others$taxon[1]) else "", "."))
     }
+    s <- about$species_sure_score
+    if (pipe == "images" && !is.null(s) && nrow(sp) && "individuals_sure" %in% names(sp)) {
+      moths <- sum(sp$individuals[sp$kind == "moth"])
+      k <- sum(sp$individuals_sure[sp$kind == "moth"])
+      if (moths) lines <- c(lines, paste0(.n(k), " of the ", .n(moths), " moths (", round(100 * k / moths),
+        "%) were named with a species score of at least ", format(s), "; the rest are best checked by an expert ",
+        "or reported at genus or family."))
+    }
     if (nrow(n) && max(n$individuals) > 0) {
       best <- n[order(-n$individuals, method = "radix"), , drop = FALSE][1, ]
       tm <- if ("temperature_mean_c" %in% names(best)) best$temperature_mean_c else NA
@@ -148,7 +159,9 @@
   names_ <- .model_names(about$models %||% list())
   w <- about$weather
   methods <- list(
-    how = .HOW[[pipe]], caveat = .CAVEAT,
+    how = .HOW[[pipe]],
+    caveat = paste0(.CAVEAT, if (pipe == "images" && !is.null(about$species_sure_score))
+      sprintf(.SURE, format(about$species_sure_score)) else ""),
     night = paste("A night runs from noon to noon on the device's own clock and is named by the evening it starts.",
                   "Activity is given per hour the device was working, so nights of different lengths can be compared."),
     unit = if (!is.null(about$individual)) paste0("Counts are of ", g$unit, ": each is ", about$individual, ".") else "",

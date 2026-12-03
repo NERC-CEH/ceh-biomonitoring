@@ -110,6 +110,24 @@
   list()
 }
 
+# The run's species_sure_score: the last `cehbio apply-list`'s, else the run's own setting. NULL if unset.
+.sure_score_of <- function(root, dep) {
+  qa <- file.path(root, paste0(dep, "_qa.json"))
+  if (file.exists(qa)) {
+    a <- tryCatch(jsonlite::fromJSON(qa, simplifyVector = FALSE)$species_list_applied, error = function(e) NULL)
+    if (is.list(a) && "species_sure_score" %in% names(a)) {
+      v <- a$species_sure_score
+      return(if (is.null(v) || identical(v, "")) NULL else as.numeric(v))
+    }
+  }
+  rp <- file.path(root, "working", "run_params.json")
+  if (file.exists(rp)) {
+    v <- tryCatch(jsonlite::fromJSON(rp, simplifyVector = FALSE)$params$species_sure_score, error = function(e) NULL)
+    return(if (is.null(v) || identical(v, "")) NULL else as.numeric(v))
+  }
+  NULL
+}
+
 .species_table <- function(ind) {
   if (!nrow(ind)) return(data.frame())
   key <- paste(ind$deployment_id, ind$kind, ind$taxon, sep = "\r")
@@ -130,6 +148,7 @@
     cn <- cn[!duplicated(cn$taxon), ]
     out$common_name <- cn$common_name[match(out$taxon, cn$taxon)]
   }
+  if ("sure" %in% names(ind)) out$individuals_sure <- vapply(s, function(i) sum(ind$sure[i], na.rm = TRUE), 0L)
   # sorted as groupby (deployment, kind, taxon), then by deployment and most individuals first
   out <- out[order(out$deployment_id, out$kind, out$taxon, method = "radix"), , drop = FALSE]
   out <- out[order(out$deployment_id, -out$individuals, method = "radix"), , drop = FALSE]
@@ -222,6 +241,7 @@ cehbio_report_data <- function(pipeline, project, deployments = NULL, sites = NU
   site_table <- .read_sites(sites)
   notes <- character()
   dep_rows <- list(); night_parts <- list(); ind_parts <- list(); prov <- list()
+  sure <- NULL
   for (r in seq_len(nrow(runs))) {
     dep <- runs$dep[r]
     root <- runs$root[r]
@@ -243,6 +263,7 @@ cehbio_report_data <- function(pipeline, project, deployments = NULL, sites = NU
       c(file.path(root, paste0(dep, "_analysis_ready.parquet")), f_det)[file.exists(c(file.path(root, paste0(dep, "_analysis_ready.parquet")), f_det))][1]
     } else f_det
     ind <- if (!is.na(res_file) && file.exists(res_file)) .individuals(res_file, pipeline, dep) else data.frame()
+    if (pipeline == "images" && is.null(sure)) sure <- .sure_score_of(root, dep)
     inside <- function(n) (if (!is.null(site$start)) n >= site$start else TRUE) & (if (!is.null(site$end)) n < site$end else TRUE)
     if (nrow(ind) && (!is.null(site$start) || !is.null(site$end))) { ind <- ind[inside(ind$night), , drop = FALSE]; rownames(ind) <- NULL }
     ind_parts[[length(ind_parts) + 1]] <- ind
@@ -301,6 +322,10 @@ cehbio_report_data <- function(pipeline, project, deployments = NULL, sites = NU
   }
   tables <- list(deployments = .rbind_fill(lapply(dep_rows, function(r) as.data.frame(r, stringsAsFactors = FALSE))),
                  nights = .rbind_fill(night_parts), individuals = .rbind_fill(ind_parts))
+  if (!is.null(sure) && nrow(tables$individuals)) {          # moths named with at least the sure score
+    sc <- suppressWarnings(as.numeric(tables$individuals$score))
+    tables$individuals$sure <- tables$individuals$kind == "moth" & !is.na(sc) & sc >= sure
+  }
   tables$species <- .species_table(tables$individuals)
   notes <- c(notes, .licence_notes(use, .model_names(prov), pipeline))
   for (n in names(tables)) {
@@ -315,7 +340,8 @@ cehbio_report_data <- function(pipeline, project, deployments = NULL, sites = NU
                 individual = c(images = "an insect followed through consecutive photos (a track)",
                                birds = "a species calling in one recording, pauses of up to 60 s",
                                bats = "a species in one recording, pauses of up to 1 s (a pass)")[[pipeline]],
-                weather = w, moon = "Schlyter's low-precision method (about 1 degree)", models = prov, notes = I(notes))
+                weather = w, moon = "Schlyter's low-precision method (about 1 degree)", species_sure_score = sure,
+                models = prov, notes = I(notes))
   jsonlite::write_json(about, file.path(out, "about.json"), auto_unbox = TRUE, pretty = TRUE, null = "null", digits = NA)
   jsonlite::write_json(.build_text(tables, about), file.path(out, "text.json"), auto_unbox = TRUE, pretty = TRUE,
                        null = "null", digits = NA)

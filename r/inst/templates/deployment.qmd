@@ -120,10 +120,11 @@ top <- utils::head(main_sp[order(-main_sp$individuals), ], 20)
 if (nrow(top)) {
   nm <- if ("common_name" %in% names(top)) ifelse(!is.na(top$common_name) & nzchar(top$common_name),
                                                   paste0(top$common_name, " (", top$taxon, ")"), top$taxon) else top$taxon
-  knitr::kable(data.frame(species = nm, individuals = fmt(top$individuals), nights = top$nights,
-                          first = top$first_night, last = top$last_night,
-                          `mean score` = sprintf("%.2f", top$score_mean), check.names = FALSE),
-               align = "lrrllr", row.names = FALSE)
+  tab <- data.frame(species = nm, individuals = fmt(top$individuals), nights = top$nights,
+                    first = top$first_night, last = top$last_night,
+                    `mean score` = sprintf("%.2f", top$score_mean), check.names = FALSE)
+  if ("individuals_sure" %in% names(top)) tab$sure <- fmt(top$individuals_sure)   # see the methods
+  knitr::kable(tab, align = substr("lrrllrr", 1, ncol(tab)), row.names = FALSE)
 }
 ```
 

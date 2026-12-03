@@ -51,6 +51,10 @@ CAVEAT = ("These identifications were made by computer models that are still in 
           "outside the region (the models know some species that don't live here) is a sign of that too.")
 
 
+SURE = (" A moth's name counts as sure when its species score is at least {s}. Even above that some names are "
+        "wrong, so the species should still be checked.")
+
+
 def _date(s) -> str:
     try:
         return pd.Timestamp(s).strftime("%-d %B %Y")
@@ -128,6 +132,14 @@ def build(tables: dict, about: dict) -> dict:
             if d.individuals:
                 lines.append(f"{round(100 * moths / d.individuals)}% of the insects were moths" +
                              (f"; the commonest other group was {others['taxon'].iloc[0]}" if len(others) else "") + ".")
+        s = about.get("species_sure_score")
+        if pipe == "images" and s is not None and len(sp) and "individuals_sure" in sp.columns:
+            moths = int(sp.loc[sp["kind"] == "moth", "individuals"].sum())
+            k = int(sp.loc[sp["kind"] == "moth", "individuals_sure"].sum())
+            if moths:
+                lines.append(f"{_n(k)} of the {_n(moths)} moths ({round(100 * k / moths)}%) were named with a species "
+                             f"score of at least {s:g}; the rest are best checked by an expert or reported at genus "
+                             f"or family.")
         if len(n) and n["individuals"].max() > 0:
             best = n.sort_values("individuals", ascending=False, kind="stable").iloc[0]
             lines.append(f"The busiest night was {_date(best['night'])}, with {_n(best['individuals'])} "
@@ -154,7 +166,8 @@ def build(tables: dict, about: dict) -> dict:
     w = about.get("weather") or {}
     methods = {
         "how": HOW[pipe],
-        "caveat": CAVEAT,
+        "caveat": CAVEAT + (SURE.format(s=f"{about['species_sure_score']:g}")
+                            if pipe == "images" and about.get("species_sure_score") is not None else ""),
         "night": ("A night runs from noon to noon on the device's own clock and is named by the evening it starts. "
                   "Activity is given per hour the device was working, so nights of different lengths can be compared."),
         "unit": f"Counts are of {g['unit']}: each is {about.get('individual')}." if about.get("individual") else "",

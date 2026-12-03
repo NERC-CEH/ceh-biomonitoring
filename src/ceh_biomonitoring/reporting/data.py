@@ -154,6 +154,21 @@ def individuals(run_root: Path, group: str) -> pd.DataFrame:
     return out.reset_index(drop=True)
 
 
+def sure_score_of(root: Path, dep: str):
+    """The run's species_sure_score: the last `cehbio apply-list`'s, else the run's own setting. None if unset."""
+    qa = Path(root) / f"{dep}_qa.json"
+    if qa.exists():
+        applied = json.loads(qa.read_text()).get("species_list_applied")
+        if isinstance(applied, dict) and "species_sure_score" in applied:
+            v = applied["species_sure_score"]
+            return float(v) if v not in (None, "") else None
+    rp = Path(root) / "working" / "run_params.json"
+    if rp.exists():
+        v = (json.loads(rp.read_text()).get("params") or {}).get("species_sure_score")
+        return float(v) if v not in (None, "") else None
+    return None
+
+
 def species_table(ind: pd.DataFrame) -> pd.DataFrame:
     if ind.empty:
         return pd.DataFrame()
@@ -164,6 +179,8 @@ def species_table(ind: pd.DataFrame) -> pd.DataFrame:
     if "common_name" in ind.columns:
         names = ind.dropna(subset=["common_name"]).drop_duplicates("taxon").set_index("taxon")["common_name"]
         out["common_name"] = out["taxon"].map(names)
+    if "sure" in ind.columns:
+        out["individuals_sure"] = g["sure"].sum().to_numpy().astype(int)
     return out.sort_values(["deployment_id", "individuals"], ascending=[True, False]).reset_index(drop=True)
 
 
@@ -192,6 +209,7 @@ def build(settings, pipeline: str, project: str, deployments: list[str] | None =
     weather = U.weather_for(use, weather, settings)
     site_table = read_sites(sites)
     notes, dep_rows, night_parts, ind_parts, prov = [], [], [], [], {}
+    sure = None
     for _, _, dep, rp in runs:
         f_files = rp.root / f"{dep}_files.csv"
         f_det = rp.root / f"{dep}_detections.parquet"
@@ -206,6 +224,8 @@ def build(settings, pipeline: str, project: str, deployments: list[str] | None =
         clock = _decide_clock(site, files["when"], dep, notes)
         files["when_utc"] = _to_utc(files["when"], clock, site["timezone"])
         ind = individuals(rp.root, pipeline)
+        if pipeline == "images" and sure is None:
+            sure = sure_score_of(rp.root, dep)
         inside = lambda n: ((n >= site["start"]) if site["start"] else True) & (          # noqa: E731
             (n < site["end"]) if site["end"] else True)
         if len(ind) and (site["start"] or site["end"]):
@@ -268,6 +288,9 @@ def build(settings, pipeline: str, project: str, deployments: list[str] | None =
     tables = {"deployments": pd.DataFrame(dep_rows),
               "nights": pd.concat(night_parts, ignore_index=True) if night_parts else pd.DataFrame(),
               "individuals": pd.concat(ind_parts, ignore_index=True) if ind_parts else pd.DataFrame()}
+    if sure is not None and len(tables["individuals"]):      # moths named with at least the sure score
+        ind = tables["individuals"]
+        ind["sure"] = (ind["kind"] == "moth") & (pd.to_numeric(ind["score"], errors="coerce") >= sure).fillna(False)
     tables["species"] = species_table(tables["individuals"])
     from .text import model_names
     notes += U.licence_notes(use, model_names(prov), pipeline)
@@ -281,7 +304,8 @@ def build(settings, pipeline: str, project: str, deployments: list[str] | None =
                             "birds": "a species calling in one recording, pauses of up to 60 s",
                             "bats": "a species in one recording, pauses of up to 1 s (a pass)"}[pipeline],
              "weather": {"source": weather, **W.SOURCES.get(weather, {})} if weather and weather != "none" else None,
-             "moon": "Schlyter's low-precision method (about 1 degree)", "models": prov, "notes": notes}
+             "moon": "Schlyter's low-precision method (about 1 degree)", "species_sure_score": sure,
+             "models": prov, "notes": notes}
     (out / "about.json").write_text(json.dumps(about, indent=2, default=str))
     from . import text
     text.write(out, tables, about)

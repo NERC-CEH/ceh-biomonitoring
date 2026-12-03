@@ -95,8 +95,10 @@ def deployment_md(data: Path, dep: str, t: dict, figs: Path) -> str:
               f"![]({_png(H.fig_bars(names, list(top['individuals']), lab['unit']), figs / f'{dep}_species.png')})", "",
               _md_table(pd.DataFrame({"species": names, lab["unit"]: top["individuals"].map("{:,}".format),
                                       "nights": top["nights"], "first": top["first_night"], "last": top["last_night"],
-                                      "mean score": top["score_mean"].map(lambda v: f"{v:.2f}" if pd.notna(v) else "")}),
-                        right=(lab["unit"], "nights", "mean score")), "",
+                                      "mean score": top["score_mean"].map(lambda v: f"{v:.2f}" if pd.notna(v) else ""),
+                                      **({"sure": top["individuals_sure"].map("{:,}".format)}
+                                         if "individuals_sure" in top.columns else {})}),
+                        right=(lab["unit"], "nights", "mean score", "sure")), "",
               f"{len(main):,} {title.lower()} in all: the full list is `{dep}_species.csv` beside this report.", ""]
     L += ["# How this was done", ""] + _methods(t)
     return "\n".join(L)
