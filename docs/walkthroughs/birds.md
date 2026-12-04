@@ -101,6 +101,9 @@ Useful settings (add each as `--set name=value`):
 | `logit_threshold=...` | Perch's cut-off, once you've checked scores against recordings you've listened to |
 | `save_scores=true` | Perch: keep every score, so you can change the cut-off later without re-running |
 | `lat=51.6`, `lon=-1.1`, `week=20` | BirdNET's own location filter, instead of a species list |
+| `species_list_action=remove` | leave birds that aren't on your list out of the results (normally they're kept but marked, see below) |
+
+**Birds not on your list** are kept, but marked: their `in_species_list` column says False. Reports and expert checks leave them out. Most are the model's mistakes, but now and then one is a real rare visitor, so they aren't thrown away ([Birds](../birds.md)).
 
 **Follow it:** `cehbio status` (or `cehbio status --watch`). A run can be stopped and started again: it carries on where it left off. On a cluster with Slurm, such as JASMIN, the same command sends the work to the cluster ([Running and results](../running.md)).
 
