@@ -12,7 +12,13 @@ unlikely_this_month = True so they can be checked; species_list_unlikely=remove 
     --set species_list=<file>       works with BirdNET, Perch, bats and images
     --set species_list_unlikely=flag|remove     (default flag)
 
-For moth photos a list can also be applied in a gentler way (images only):
+For sound (BirdNET, Perch, bats), species NOT on the list are flagged by default, not removed:
+
+    --set species_list_action=flag      (default) reported with in_species_list = False; left out of
+                                        reports and site lists unless an expert confirms them
+    --set species_list_action=remove    only species on the list are reported
+
+For moth photos a list is applied by removing or reweighting (images only):
 
     --set species_list_action=remove    (default) only species on the list can be guessed
     --set species_list_action=reweight  every species can still be guessed, but the model's scores are
@@ -112,6 +118,22 @@ def flag_unlikely(det, slist: "SpeciesList", chunk: dict | None = None, species_
 
 
 ACTIONS = ("remove", "reweight")
+
+
+def bird_list_action(params: dict) -> str:
+    """Birds (BirdNET, Perch) and bats: species_list_action flag (default) or remove.
+
+    flag: species that aren't on the list are still reported, with in_species_list = False. They're never
+    counted as found at a site (reports, site lists) unless an expert confirms them: a real rare visitor can
+    still come to light, and the mistakes are easy to leave out. remove: only species on the list are reported.
+    Moth-style reweighting isn't offered for sound: bird and bat scores are per species and don't add up to 1."""
+    v = str(params.get("species_list_action") or "flag").strip().lower()
+    if v == "reweight":
+        raise SystemExit("species_list_action=reweight is for moth photos only: bird and bat scores don't add up "
+                         "to 1, so they can't be reweighted. Use flag (default) or remove.")
+    if v not in ("flag", "remove"):
+        raise SystemExit(f"species_list_action must be flag or remove for sound (got '{v}')")
+    return v
 
 
 def list_action(params: dict) -> str:

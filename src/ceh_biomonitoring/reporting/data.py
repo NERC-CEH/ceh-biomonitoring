@@ -134,6 +134,10 @@ def individuals(run_root: Path, group: str) -> pd.DataFrame:
         return pd.DataFrame()
     if u.empty:
         return pd.DataFrame()
+    if group == "birds" and "off_list" in u.columns:          # not on the species list: not counted until confirmed
+        u = u[~u["off_list"].fillna(False).astype(bool)]
+        if u.empty:
+            return pd.DataFrame()
     u = u.sort_values("score", ascending=False, kind="stable").drop_duplicates("unit_id")      # one name per individual
     out = pd.DataFrame({
         "deployment_id": u["deployment_id"].astype(str), "unit_id": u["unit_id"].astype(str),

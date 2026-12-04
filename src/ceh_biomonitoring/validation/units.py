@@ -37,7 +37,7 @@ GROUPS = {
 }
 
 UNIT_COLUMNS = ["unit_id", "group", "site", "deployment_id", "deployment_name", "country_folder", "bucket",
-                "period", "when", "species", "score", "score_type", "unlikely", "noise_class"]
+                "period", "when", "species", "score", "score_type", "unlikely", "off_list", "noise_class"]
 
 # old column names in earlier image results (the INSPIRE / AMBER outputs)
 IMAGE_ALIASES = {"filepath": "image_path", "site_name": "deployment_name",
@@ -206,6 +206,9 @@ def audio_units(det: pd.DataFrame, group: str, max_gap_s: float | None = None) -
             u[col] = d.groupby("unit", sort=False)[col].first()
     u["unlikely"] = (d.groupby("unit", sort=False)["unlikely_this_month"].any()
                      if "unlikely_this_month" in d.columns else False)
+    # birds and bats: species not on the species list (flagged, not removed, by the pipeline)
+    u["off_list"] = (d.assign(_off=~d["in_species_list"].astype(str).str.lower().isin(["true", "1"]))
+                     .groupby("unit", sort=False)["_off"].any() if "in_species_list" in d.columns else False)
     u["peak_s"] = peak["start_time"]
     u["window_s"] = peak["end_time"] - peak["start_time"]
     u["windows"] = d.groupby("unit", sort=False).apply(
@@ -284,6 +287,7 @@ def image_units(df: pd.DataFrame, per_crop: bool = False, min_crop_area: float |
     u = pd.concat([cand, noise], ignore_index=True)
     u["group"], u["score"], u["score_type"] = "images", u.get(SCORE), SCORE
     u["unlikely"] = _first(u, "rank_1_unlikely_this_month", False).fillna(False).astype(bool)
+    u["off_list"] = False
     from .. import times
     when, src, n = times.best(u["image_datetime"] if "image_datetime" in u.columns else None, u["image_path"])
     u["when"], u["time_source"] = when.to_numpy(), src.to_numpy()

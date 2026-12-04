@@ -1,6 +1,6 @@
 # Species lists
 
-A list of the species that could be at your site makes a pipeline's results better. Given a list (`--set species_list=<file>`), the moth model only chooses its guesses from listed species, BirdNET and Perch only report listed birds, the bats pipeline flags calls of unlisted bats, and experts label from the same list.
+A list of the species that could be at your site makes a pipeline's results better. Given a list (`--set species_list=<file>`), the moth model only chooses its guesses from listed species, BirdNET, Perch and the bats pipeline flag species that aren't listed (kept, with `in_species_list` = False, and left out of reports until an expert confirms them), and experts label from the same list.
 
 `cehbio species-list` makes a first version: the species GBIF has records of in a country, or near a site.
 

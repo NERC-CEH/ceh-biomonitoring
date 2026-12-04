@@ -9,6 +9,10 @@ Perch    Google's Perch v2: 5 s windows at 32 kHz. By default each window's top 
          are reported with no cut-off: choose a threshold for your own sites and check it against
          recordings you have listened to. Scores can be saved so you can re-threshold later
          without re-running the model.
+
+Species list (both models): species on it are reported as usual. Species NOT on it are flagged by default
+(in_species_list = False), not removed: reports and site lists leave them out unless an expert confirms
+them, so a real rare visitor can still come to light. species_list_action=remove drops them instead.
 """
 from __future__ import annotations
 
@@ -63,7 +67,9 @@ class Birds(Pipeline):
         "hop_seconds": 5.0,          # step between windows; 5 = no overlap
         "logit_threshold": None,     # empty = report each window's top species; set a number to filter
         "top_n": 1,                  # species per window when no threshold is set
-        "species_list": "",          # CSV with a 'species' column: only these species are reported (both models)
+        "species_list": "",          # CSV with a 'species' column (optionally 'month'): the species expected at the site
+        "species_list_action": "flag",    # species not on the list: flag (in_species_list = False; never counted
+                                          # unless an expert confirms them) | remove (not reported)
         "species_list_unlikely": "flag",  # species the list marks unlikely that month: flag (unlikely_this_month) | remove
         "save_scores": False,        # keep per-window scores + embeddings (.npz) to re-threshold later
     }
@@ -95,7 +101,9 @@ class Birds(Pipeline):
 
         lat = params.get("lat", chunk.get("lat"))
         lon = params.get("lon", chunk.get("lon"))
+        from ..species_lists import bird_list_action
         slist = SpeciesList(params["species_list"]) if params.get("species_list") else None
+        flag = slist is not None and bird_list_action(params) == "flag"
         geo = slist is None and lat is not None and lon is not None
         fixed_week = int(params["week"]) if params.get("week") else None
 
@@ -103,7 +111,9 @@ class Birds(Pipeline):
         groups: dict = {}
         for key, path in files:
             d = file_date(key, chunk)
-            if slist is not None:
+            if flag:                      # every species; flagged against each recording's month below
+                g = ("all", None)
+            elif slist is not None:
                 g = ("month", d.month if (d and slist.monthly) else None)
             elif geo:
                 g = ("week", fixed_week if fixed_week else birdnet_week(d))
@@ -147,6 +157,7 @@ class Birds(Pipeline):
             frames.append(df)
         det = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=BIRDNET_COLUMNS)
         if slist is not None:
+            det = self._flag_off_list(det, slist, chunk, keep_unlikely(params))
             det = flag_unlikely(det, slist, chunk)
         try:
             from importlib.metadata import version
@@ -154,9 +165,30 @@ class Birds(Pipeline):
         except Exception:  # noqa: BLE001
             models = {}
         models.update({"geo_model": geo, "species_list": params.get("species_list") or None,
-                       "species_list_kind": slist.describe() if slist else None, "groups": used,
+                       "species_list_kind": slist.describe() if slist else None,
+                       "species_list_action": ("flag" if flag else "remove") if slist else None, "groups": used,
                        "licence": "CC BY-NC-SA 4.0"})
         return ChunkResult(det, none, failed, models)
+
+    @staticmethod
+    def _flag_off_list(det, slist, chunk, with_unlikely: bool):
+        """in_species_list: is the species on the list in the recording's month? Species the list marks
+        unlikely count as on it (they have their own flag), unless species_list_unlikely=remove, which
+        drops them."""
+        from ..species_lists import file_month, norm
+        if det is None or len(det) == 0:
+            if det is not None:
+                det["in_species_list"] = pd.Series(dtype=bool)
+            return det
+        month = {k: (file_month(k, chunk) if slist.monthly else None) for k in det["source_key"].dropna().unique()}
+        names = det["species_name"].map(norm).to_numpy()
+        months = det["source_key"].map(month).to_numpy()
+        months = [None if (m is None or pd.isna(m)) else int(m) for m in months]
+        if not with_unlikely:
+            keep = np.array([n not in slist.unlikely(m) for n, m in zip(names, months)], bool)
+            det, names, months = det[keep].copy(), names[keep], [m for m, k in zip(months, keep) if k]
+        det["in_species_list"] = [n in slist.allowed(m, True) for n, m in zip(names, months)]
+        return det
 
     @staticmethod
     def _birdnet_slist(slist, month, workdir: Path, unlikely: bool = True) -> Path:
@@ -220,17 +252,28 @@ class Birds(Pipeline):
         hop = int(float(params["hop_seconds"]) * sr_model)
         thr = None if params.get("logit_threshold") in (None, "") else float(params["logit_threshold"])
         top_n = max(1, int(params.get("top_n") or 1))
-        from ..species_lists import SpeciesList, file_month, flag_unlikely, keep_unlikely, norm
+        from ..species_lists import SpeciesList, bird_list_action, file_month, flag_unlikely, keep_unlikely, norm
         slist = SpeciesList(params["species_list"]) if params.get("species_list") else None
         with_unlikely = keep_unlikely(params)
+        flag = slist is not None and bird_list_action(params) == "flag"
         label_names = [norm(lab) for lab in self._labels]
         masks: dict = {}
 
-        def keep_for(key):
+        def masks_for(key):
+            """(on the list, may be reported) for each Perch label, in this recording's month."""
             m = file_month(key, chunk) if (slist and slist.monthly) else None
             if m not in masks:
-                allowed = slist.allowed(m, with_unlikely) if slist else None
-                masks[m] = np.array([allowed is None or lab in allowed for lab in label_names])
+                if slist is None:
+                    on = np.ones(len(label_names), bool)
+                    masks[m] = (on, on)
+                else:
+                    on = np.array([lab in slist.allowed(m, with_unlikely) for lab in label_names], bool)
+                    if flag:          # every label, less those the list marks unlikely if they're to be removed
+                        gone = slist.unlikely(m) if not with_unlikely else set()
+                        may = np.array([lab not in gone for lab in label_names], bool)
+                    else:
+                        may = on
+                    masks[m] = (on, may)
             return masks[m]
 
         rows, none, failed = [], [], []
@@ -251,18 +294,31 @@ class Birds(Pipeline):
                     logits.append(res["label"].numpy())
                     emb.append(res["embedding"].numpy().astype(np.float16))
                 lab = np.concatenate(logits) if logits else np.zeros((0, len(self._labels)), np.float32)
-                lab_kept = np.where(keep_for(key)[None, :], lab, -np.inf)
-                if thr is not None:                       # your own cut-off
-                    w_idx, c_idx = np.nonzero(lab_kept >= thr)
-                else:                                     # no cut-off: each window's top species
-                    order = np.argsort(-lab_kept, axis=1)[:, :top_n] if len(lab_kept) else np.zeros((0, top_n), int)
-                    w_idx = np.repeat(np.arange(len(order)), order.shape[1])
-                    c_idx = order.reshape(-1)
+                on, may = masks_for(key)
+
+                def picks(mask):
+                    kept = np.where(mask[None, :], lab, -np.inf)
+                    if thr is not None:                   # your own cut-off
+                        return np.nonzero(kept >= thr)
+                    # no cut-off: each window's top species
+                    order = np.argsort(-kept, axis=1)[:, :top_n] if len(kept) else np.zeros((0, top_n), int)
+                    return np.repeat(np.arange(len(order)), order.shape[1]), order.reshape(-1)
+
+                w_idx, c_idx = picks(on)                  # species on the list: as without flagging
+                if flag:                                  # + what Perch says with no list, where that's off it
+                    wo, co = picks(may)
+                    off = ~on[co]
+                    w_idx, c_idx = np.r_[w_idx, wo[off]].astype(int), np.r_[c_idx, co[off]].astype(int)
                 for w, c in zip(w_idx, c_idx):
+                    if not np.isfinite(lab[w, c]):
+                        continue
                     s = starts[w] / sr_model
-                    rows.append({"source_key": key, "filename": path.name, "start_time": float(s),
-                                 "end_time": float(s + win / sr_model), "species_name": self._labels[c],
-                                 "logit": float(lab[w, c])})
+                    row = {"source_key": key, "filename": path.name, "start_time": float(s),
+                           "end_time": float(s + win / sr_model), "species_name": self._labels[c],
+                           "logit": float(lab[w, c])}
+                    if slist is not None:
+                        row["in_species_list"] = bool(on[c])
+                    rows.append(row)
                 if len(w_idx) == 0:
                     none.append({"source_key": key, "filename": path.name, "status": "no_detections",
                                  "windows": int(len(starts))})
@@ -273,7 +329,10 @@ class Birds(Pipeline):
                                         logits=lab.astype(np.float16), embedding=np.concatenate(emb) if emb else np.zeros((0, 0)))
             except Exception as e:  # noqa: BLE001
                 failed.append({"source_key": key, "filename": path.name, "status": "failed", "error": str(e)})
-        det = pd.DataFrame(rows, columns=PERCH_COLUMNS)
+        det = pd.DataFrame(rows, columns=PERCH_COLUMNS + (["in_species_list"] if slist is not None else []))
+        if flag and len(det):
+            det = det.sort_values(["source_key", "start_time", "logit"], ascending=[True, True, False],
+                                  kind="stable").reset_index(drop=True)
         if slist is not None:
             det = flag_unlikely(det, slist, chunk)
         return ChunkResult(det, none, failed, {"perch_model": getattr(self, "_model_dir", ""),
@@ -283,4 +342,5 @@ class Birds(Pipeline):
                                                 "logit_threshold": thr, "top_n": None if thr is not None else top_n,
                                                 "species_list": params.get("species_list") or None,
                                                 "species_list_kind": slist.describe() if slist else None,
+                                                "species_list_action": ("flag" if flag else "remove") if slist else None,
                                                 "licence": "Apache 2.0"})

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+**Birds: species not on the species list are flagged, not removed**
+- With a species list, BirdNET and Perch now keep detections of species that aren't on it, with `in_species_list` = False (as the bats pipeline already did). Before, they were removed, so a real rare visitor could never show up. `--set species_list_action=remove` gives the old behaviour.
+- They're never counted: reports leave them out, and `cehbio validate sample --for site-lists` doesn't pick them unless a `--species-table` names them. In expert checks most were model mistakes, so check them before using them.
+- Perch with no cut-off reports each window's top listed species as before, plus the top species overall when that one isn't on the list.
+- `species_list_action=reweight` stays for moth photos only: bird and bat scores don't add up to 1, so they can't be reweighted like that. Asking for it with sound says so.
+- `--species-table` files with an `expert_check` column now include those species too, not only the `listed` ones.
+
 **Mothbot: label by common name**
 - Mothbot only searches species lists by scientific name. `cehbio validate prepare --common-names names.csv` (columns `common_name` and `scientific_name`) adds a second entry for each of those species, e.g. "Large Yellow Underwing (Noctua pronuba)", so the expert can type either. A scientific name that isn't on the list, such as an aggregate ("Mesapamea secalis agg."), is added. An organisation's plug-in can supply a list for a country (`common_names_<taxon>_<ISO2>.csv`), used by default; `--common-names none` turns it off. A common name given for two species is refused, since the label couldn't be turned back into one.
 - `cehbio validate collect` turns labels picked from those entries back into the scientific name (`expert_label`), keeping the common name in `expert_common_name`.

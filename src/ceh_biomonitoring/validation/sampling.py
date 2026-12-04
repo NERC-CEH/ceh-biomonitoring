@@ -20,6 +20,8 @@ How picks are spread, so the expert sees a fair picture rather than the easiest 
                across the survey (different days, nights, weeks and months, where the data allow)
   'best'       (site-lists for birds and bats) the best-scoring unit, then the best on another day, then
                another recording: the clearest examples, for a quick "is it there?" check
+Birds and bats: species NOT on the species list (in_species_list = False) aren't checked unless
+--species-table names them (bird-results sends only off-list species with a strong detection).
 Site-lists add species detected in a month their species list marks UNLIKELY (an early Swallow is a
 real record if it's right, so it's checked, not removed). Images site-lists add some non-moth insects
 ("noise", in proportion to their orders, drawn at random with --seed), so the expert sees what the moth
@@ -219,8 +221,12 @@ def species_table(paths: list[str] | None) -> pd.DataFrame | None:
         if "site" not in t.columns:
             name = Path(p).name
             t["site"] = name[: -len("_site_species.csv")] if name.endswith("_site_species.csv") else None
-        if "listed" in t.columns:
-            t = t[t["listed"].astype(str).str.lower().isin(["true", "1", "yes"])]
+        yes = ["true", "1", "yes"]
+        if "listed" in t.columns:           # listed, or not listed but for an expert to check
+            ok = t["listed"].astype(str).str.lower().isin(yes)
+            if "expert_check" in t.columns:
+                ok |= t["expert_check"].astype(str).str.lower().isin(yes)
+            t = t[ok]
         parts.append(t[["site", "species"]])
     return pd.concat(parts, ignore_index=True)
 
@@ -248,7 +254,10 @@ def site_lists(units: pd.DataFrame, group: str, per_species: int | None = None, 
     pool = units[~units["unit_id"].isin(exclude or set())]
     moths, nz = pool[pool["noise_class"].isna()], pool[pool["noise_class"].notna()]
     rows = []
-    for (_, _), d in _keep_listed(moths, table).groupby(["site", "species"], sort=True, observed=True):
+    checked = _keep_listed(moths, table)
+    if table is None and "off_list" in checked.columns:      # species not on the species list: only if a table names them
+        checked = checked[~checked["off_list"].fillna(False).astype(bool)]
+    for (_, _), d in checked.groupby(["site", "species"], sort=True, observed=True):
         ch = best_then_others(d, n) if how == "best" else spread(d, n).assign(why="species check")
         rows.append(ch.assign(rank=range(1, len(ch) + 1), reserve=False))
         if reserve:

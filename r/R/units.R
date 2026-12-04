@@ -126,6 +126,8 @@
   u$score <- tapply(d[[score]], d$unit, function(v) if (all(is.na(v))) NA_real_ else max(v, na.rm = TRUE))
   u$unlikely <- if ("unlikely_this_month" %in% names(d))
     as.logical(tapply(tolower(as.character(d$unlikely_this_month)) %in% c("true", "1"), d$unit, any)) else FALSE
+  u$off_list <- if ("in_species_list" %in% names(d))         # not on the species list (flagged by the pipeline)
+    as.logical(tapply(!(tolower(as.character(d$in_species_list)) %in% c("true", "1")), d$unit, any)) else FALSE
   pk <- vapply(split(seq_len(nrow(d)), d$unit), function(i) i[which.max(replace(d[[score]][i], is.na(d[[score]][i]), -Inf))], 0L)
   u$peak_s <- d$start_time[pk]                 # the loudest-scoring moment of each event (as Python's peak_s)
   u$window_s <- d$end_time[pk] - d$start_time[pk]
@@ -152,6 +154,10 @@
   if (!nrow(d)) return(data.frame())
   u <- if (group == "images") .image_units(d, dep) else .audio_units(d, group)
   if (is.null(u) || !nrow(u)) return(data.frame())
+  if (group == "birds" && "off_list" %in% names(u)) {          # not on the species list: not counted until confirmed
+    u <- u[!(u$off_list %in% TRUE), , drop = FALSE]
+    if (!nrow(u)) return(data.frame())
+  }
   u <- u[order(-ifelse(is.na(u$score), -Inf, u$score), method = "radix"), , drop = FALSE]
   u <- u[!duplicated(u$unit_id), , drop = FALSE]
   kind <- if (group == "images") ifelse(!is.na(u$noise_class), "other insect", "moth") else substr(group, 1, nchar(group) - 1)
