@@ -312,13 +312,14 @@ def mothbot_taxon(rec: dict | None, name: str = "", extra_ranks: dict | None = N
 # Mothbot searches species lists by scientific name only. So that an expert can also type a common name, each
 # species with an agreed common name gets a second row, "Common name (Genus species)", with no taxonKey (Mothbot
 # merges rows with the same key). `cehbio validate collect` turns labels picked from those rows back into the
-# scientific name. Common names come from a CSV (--common-names, columns common_name and scientific_name, family
-# optional), or from an organisation's plug-in: a file common_names_<taxon>_<ISO2>.csv, e.g.
-# common_names_Lepidoptera_GB.csv, in its "ceh_biomonitoring.data" package. Elsewhere they come from GBIF, in the
-# country's main language (--common-names-language to choose another): species only (GBIF's names for genera and
-# families are often wrong), the name most sources agree on, preferring ones given for that country. GBIF's
-# names are patchy (many tropical moths have none) and not always the ones people use locally, so a checked
-# list of your own, when there is one, is better.
+# scientific name. Common names are OFF unless asked for (--common-names or the validation.common_names
+# setting): a CSV of your own (columns common_name and scientific_name, family optional); 'auto' = an
+# organisation's plug-in list for the country, a file common_names_<taxon>_<ISO2>.csv (e.g.
+# common_names_Lepidoptera_GB.csv) in its "ceh_biomonitoring.data" package, else GBIF's; or 'gbif' = GBIF's
+# names in the country's main language (--common-names-language to choose another): species only (GBIF's names
+# for genera and families are often wrong), the name most sources agree on, preferring ones given for that
+# country. GBIF's names are patchy (many tropical moths have none) and not always the ones people use locally,
+# so a checked list of your own, when there is one, is better.
 
 # Each country's main language, as GBIF writes it (ISO 639-2). Anywhere not listed uses English.
 LANGUAGES = {
@@ -388,13 +389,17 @@ def split_common_name_label(label) -> tuple[str, str] | None:
 
 def common_names_file(settings=None, taxon: str | None = None, iso2: str | None = None,
                       own: str | None = None) -> str | None:
-    """Where the common names come from: own (a CSV, 'gbif' or 'none'), the validation.common_names setting, a
-    plug-in's common_names_<taxon>_<ISO2>.csv, else 'gbif' (GBIF's names in the country's language) when the
-    country is known. None if there are none."""
+    """Where the common names come from, if they were asked for (own, else the validation.common_names setting):
+    a CSV; 'gbif' (GBIF's names in the country's language); or 'auto' (a plug-in's common_names_<taxon>_<ISO2>.csv
+    for the country, else 'gbif'). None, the default, means no common names ('none' or 'off' say so too)."""
     from importlib import metadata, resources
     own = own or (settings.get("validation.common_names") if settings is not None else None)
-    if own:
-        return None if str(own).lower() == "none" else str(own)
+    if not own or str(own).strip().lower() in ("none", "off", "no", "false"):
+        return None
+    if str(own).strip().lower() == "gbif":
+        return "gbif"
+    if str(own).strip().lower() not in ("auto", "yes", "on", "true"):
+        return str(own)
     if not iso2:
         return None
     for ep in metadata.entry_points(group="ceh_biomonitoring.data"):

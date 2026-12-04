@@ -1,5 +1,10 @@
 # Changes
 
+## Unreleased
+
+**Mothbot common names are now optional**
+- Common names in Mothbot species lists are off unless you ask: `--common-names auto` (your organisation's list for the country, else GBIF's), `--common-names gbif`, or your own CSV. The `validation.common_names` setting takes the same values.
+
 ## 0.4.0 (4 December 2026)
 
 **Tells you when there's a newer version**

@@ -562,8 +562,8 @@ def species_for(rows: pd.DataFrame, settings, own: str | None, taxon: str, offli
                 common_names_language: str | None = None) -> dict:
     """The package's species list. The global model's guesses (often species from other continents) are
     only added when its machine IDs are shown (with_global), so they're on the list the expert sees.
-    common_names: a CSV of common names, 'none', or None (the validation.common_names setting, else a
-    plug-in's list for the country and taxon)."""
+    common_names: a CSV of common names, 'auto' (a plug-in's list for the country and taxon, else GBIF's), 'gbif',
+    or None (the validation.common_names setting; off when that isn't set either)."""
     from .. import gbif
     names = set()
     for c in ("regional_species_rank_1_name",) + (("global_species_rank_1_name",) if with_global else ()):

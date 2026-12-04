@@ -592,5 +592,7 @@ def test_gbif_common_names_pick_language_country_and_drop_clashes():
     assert dict(zip(got["scientific_name"], got["common_name"])) == {"C c": "Autre"}   # same-country wins
     assert gbif.language_for("FR") == "fra" and gbif.language_for("SG") == "eng"
     assert gbif.language_for("FR", "en") == "eng"
-    assert gbif.common_names_file(None, "Lepidoptera", "FR") == "gbif"
+    assert gbif.common_names_file(None, "Lepidoptera", "FR") is None              # off unless asked for
+    assert gbif.common_names_file(None, "Lepidoptera", "FR", "auto") == "gbif"    # no plug-in list for France
+    assert gbif.common_names_file(None, "Lepidoptera", "FR", "gbif") == "gbif"
     assert gbif.common_names_file(None, "Lepidoptera", "FR", "none") is None

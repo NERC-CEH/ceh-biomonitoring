@@ -200,11 +200,11 @@ def add_command(sub, common) -> None:
                                           "download, or any CSV with a species column). Default: GBIF's list for "
                                           "the country plus every species the models named, on the GBIF backbone")
     q.add_argument("--no-species-list", action="store_true", help="mothbot: don't add a species list")
-    q.add_argument("--common-names", metavar="CSV",
-                   help="mothbot: common names the expert can type instead of the scientific name (a CSV with "
-                        "common_name and scientific_name columns), 'gbif' or 'none'. Default: the "
-                        "validation.common_names setting, else your organisation's list for the country if its "
-                        "plug-in has one, else GBIF's names in the country's language")
+    q.add_argument("--common-names", metavar="CSV|auto|gbif",
+                   help="mothbot: also let the expert type common names instead of scientific names. A CSV with "
+                        "common_name and scientific_name columns; 'auto' = your organisation's list for the country "
+                        "if its plug-in has one, else GBIF's names in the country's language; or 'gbif'. Off unless "
+                        "you ask (or set validation.common_names)")
     q.add_argument("--common-names-language", metavar="LANG",
                    help="mothbot: the language of GBIF's common names, e.g. en, fr, es, pt (default: the country's "
                         "main language, else English)")
