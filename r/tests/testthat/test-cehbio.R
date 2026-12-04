@@ -69,3 +69,20 @@ test_that("apply-list builds the right command", {
   expect_equal(calls, c("apply-list", "images", "--project", "farm1", "--deployment", "trap-1",
                         "--species-list", "list.csv", "--action", "reweight"))
 })
+
+test_that("a newer version is noticed, checked at most once a day, and quiet when turned off", {
+  withr_dir <- tempfile(); dir.create(withr_dir)
+  old <- Sys.getenv(c("CEHBIO_CONFIG_DIR", "CEHBIO_NO_UPDATE_CHECK", "SLURM_JOB_ID"), unset = NA)
+  on.exit(for (k in names(old)) if (is.na(old[[k]])) Sys.unsetenv(k) else do.call(Sys.setenv, as.list(old[k])))
+  Sys.setenv(CEHBIO_CONFIG_DIR = withr_dir); Sys.unsetenv(c("CEHBIO_NO_UPDATE_CHECK", "SLURM_JOB_ID"))
+  expect_true(cehbio:::.version_newer("0.10.0", "0.9.9"))
+  expect_false(cehbio:::.version_newer("v0.4.0", "0.4.0"))
+  n <- 0
+  testthat::local_mocked_bindings(.lookup_latest = function(timeout = 3) { n <<- n + 1; "0.4.0" })
+  expect_match(cehbio:::.new_version_notice("0.3.2"), "0.4.0.*cehbio_update")
+  expect_match(cehbio:::.new_version_notice("0.3.2"), "0.4.0")
+  expect_equal(n, 1)                                         # the second time came from the note
+  expect_null(cehbio:::.new_version_notice("0.4.0"))
+  Sys.setenv(CEHBIO_NO_UPDATE_CHECK = "1")
+  expect_null(cehbio:::.new_version_notice("0.3.2"))
+})

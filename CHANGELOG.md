@@ -1,6 +1,11 @@
 # Changes
 
-## Unreleased
+## 0.4.0 (4 December 2026)
+
+**Tells you when there's a newer version**
+- `cehbio check` shows your version and whether it's the newest. `cehbio run`, `cehbio status` and `cehbio pipelines` print one line when a newer version is out, and `library(cehbio)` does the same in R. It looks on GitHub at most once a day (3 seconds at most), and says nothing when offline or in cluster jobs. `CEHBIO_NO_UPDATE_CHECK=1` (or in R `options(cehbio.update_check = FALSE)`) turns it off.
+- In R, `cehbio_update()` updates the toolkit and the R package in one go.
+- To hear about each new version by email, click **Watch** on the GitHub page and tick **Releases** (see the README).
 
 **Birds: species not on the species list are flagged, not removed**
 - With a species list, BirdNET and Perch now keep detections of species that aren't on it, with `in_species_list` = False (as the bats pipeline already did). Before, they were removed, so a real rare visitor could never show up. `--set species_list_action=remove` gives the old behaviour.

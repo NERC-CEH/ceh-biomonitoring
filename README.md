@@ -119,7 +119,8 @@ cd ceh-biomonitoring
 
 Then open a **new** terminal (on Windows, **Windows PowerShell** from the Start menu) and type `cehbio pipelines` to see what's installed. Run the installer again with another name to add it.
 
-- **Keep up to date:** `cehbio update` gets the newest code, models and packages. `cehbio versions` shows what you're using, and every result records the exact versions that made it.
+- **Keep up to date:** `cehbio update` gets the newest code, models and packages (in R: `cehbio_update()`). When a newer version is out, `cehbio check`, `cehbio run` and `cehbio status` say so in one line, and so does `library(cehbio)` (checked at most once a day; set `CEHBIO_NO_UPDATE_CHECK=1` to turn it off). `cehbio versions` shows what you're using, and every result records the exact versions that made it.
+- **Hear about new versions by email:** on the [GitHub page](https://github.com/NERC-CEH/ceh-biomonitoring), click **Watch**, then **Custom**, tick **Releases**, then **Apply** (needs a free GitHub account). Each release lists what changed.
 - **JASMIN:** install on a sci server (e.g. `ssh sci-vm-04`), not a login node.
 - **Where it goes:** `%LOCALAPPDATA%\ceh-biomonitoring` (Windows) or `~/.local/share/ceh-biomonitoring` (Mac, Linux), or the folder in `CEHBIO_HOME`. Prefer conda? `./install.sh --conda bats`.
 

@@ -1,11 +1,13 @@
-# cehbio (development version)
+# cehbio 0.4.0
 
+- `cehbio_update()`: updates the toolkit and this package. `library(cehbio)` says when a newer version is out
+  (at most once a day; `options(cehbio.update_check = FALSE)` turns it off).
 - `cehbio_apply_list()`: change the species list of a finished moth run (or go back to none) in seconds, without
   running the models again. `action = "reweight"` lets species missing from the list still be named when the
   model is very sure.
 - Report tables and reports count "sure" moth names when the run had a sure score (the same as Python).
 - `cehbio_run(..., redo = TRUE)` runs every part again, e.g. after every file failed.
-- Releases 0.3.1 and 0.3.2: see CHANGELOG.md in the repository.
+- Everything else in 0.4.0, and releases 0.3.1 and 0.3.2: see CHANGELOG.md in the repository.
 
 # cehbio 0.3.0
 

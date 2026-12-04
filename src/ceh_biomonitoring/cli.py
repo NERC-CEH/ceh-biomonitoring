@@ -93,6 +93,8 @@ def cmd_devices(args):
 
 def cmd_check(args):
     s = _settings(args)
+    from . import newversion
+    print(f"Toolkit version : {newversion.status_line()}")
     print(f"Machine profile : {s.profile}")
     print(f"Settings file   : {USER_SETTINGS} ({'found' if USER_SETTINGS.exists() else 'not there: only needed to change the defaults'})")
     later = "not made yet: it appears the first time you run something"
@@ -600,6 +602,17 @@ Step by step, from install to report:
 Every command:  cehbio --help        One command in detail:  cehbio run --help"""
 
 
+def _new_version_notice() -> None:
+    """One line if a newer release is out (looked up at most once a day; never stops a command)."""
+    try:
+        from . import newversion
+        msg = newversion.notice()
+    except Exception:  # noqa: BLE001
+        msg = None
+    if msg:
+        print(msg + "\n", file=sys.stderr, flush=True)
+
+
 def main(argv: list[str] | None = None) -> None:
     import sys as _sys
     argv = _sys.argv[1:] if argv is None else argv
@@ -613,6 +626,8 @@ def main(argv: list[str] | None = None) -> None:
         return
     args = build_parser().parse_args(argv)
     from .pipelines.base import NotInstalled
+    if getattr(args, "func", None) in (cmd_run, cmd_status, cmd_pipelines):
+        _new_version_notice()
     try:
         args.func(args)
     except NotInstalled as e:

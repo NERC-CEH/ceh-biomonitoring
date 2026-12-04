@@ -19,7 +19,7 @@ What it does, once:
 - gets the R packages reports use (quarto, knitr, ggplot2) and Quarto itself, for Word and PDF;
 - makes the `cehbio` command, so the same install works from a terminal too.
 
-It all goes in one folder, `cehbio_home()` (`%LOCALAPPDATA%/ceh-biomonitoring` on Windows, `~/.local/share/ceh-biomonitoring` elsewhere), never in your results. Run `cehbio_install()` again with other pipelines to add them. `cehbio_install("reports")` sets up reports only, with **no Python**: e.g. for making reports on results someone else ran, or where your organisation doesn't allow Python.
+It all goes in one folder, `cehbio_home()` (`%LOCALAPPDATA%/ceh-biomonitoring` on Windows, `~/.local/share/ceh-biomonitoring` elsewhere), never in your results. Run `cehbio_install()` again with other pipelines to add them. **To update** to a newer version, run `cehbio_update()`, then restart R: it updates the toolkit and this package. `library(cehbio)` tells you when a newer version is out. `cehbio_install("reports")` sets up reports only, with **no Python**: e.g. for making reports on results someone else ran, or where your organisation doesn't allow Python.
 
 > If your organisation blocks programs in your user folder, `cehbio_install()` says so; ask IT to allow `uv.exe` and Python in that folder.
 
