@@ -28,6 +28,9 @@ def test_sound_list_action_is_flag_or_remove():
 def fake_perch(monkeypatch, tmp_path):
     """A Birds pipeline whose 'Perch' returns LOGITS for a 10 s recording, and a list with only Blackcap."""
     monkeypatch.setitem(sys.modules, "tensorflow", types.SimpleNamespace(constant=lambda a: a))
+    signal = types.SimpleNamespace(resample_poly=lambda x, up, down: x)   # the test audio is already 32 kHz
+    monkeypatch.setitem(sys.modules, "scipy", types.SimpleNamespace(signal=signal))
+    monkeypatch.setitem(sys.modules, "scipy.signal", signal)
     monkeypatch.setitem(sys.modules, "soundfile", types.SimpleNamespace(
         read=lambda path, dtype=None: (np.zeros(320_000, np.float32), 32_000)))
 
