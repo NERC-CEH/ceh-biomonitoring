@@ -14,6 +14,11 @@ and reading their answers back. Works the same for birds, bats and images, on an
   3. COLLECT  the experts' answers, next to what the model said
               cehbio validate collect sel/sg_sites.csv to_experts/ --out answers/sg_sites.csv
 
+  4. CALIBRATE  this project's own score cut-off from those answers (and, for Perch, an add-on model), tested
+              on sites it wasn't set on; then mark every detection with it (calibrate.py)
+              cehbio validate calibrate --answers answers/r1.csv --selection sel/r1.csv --out calibration/
+              cehbio validate apply-calibration results/wood-1 --calibration calibration/
+
 Add --slurm to sample or prepare to run it as a batch job on a cluster with Slurm.
 
 The easy way: give every step the same --project, and the files go in your results folder under
@@ -362,3 +367,81 @@ def add_command(sub, common) -> None:
         print(", ".join(f"{k}: {v}" for k, v in res.items()))
         print(f"Use it with: cehbio validate prepare <selection> --screen {a.out}   (or add it to validation.screens)")
     r.set_defaults(func=run_reference)
+
+    # ------------------------------------------------------------------ calibrate, apply-calibration
+    cal = vsub.add_parser("calibrate", parents=[common], help="this project's score cut-off (and add-on model) "
+                          "from the experts' answers", description=import_module(".calibrate", __name__).__doc__,
+                          formatter_class=argparse.RawDescriptionHelpFormatter)
+    cal.add_argument("--answers", nargs="*", help="answer CSVs from cehbio validate collect "
+                                                  "(with --project: everything in 3_answers/)")
+    cal.add_argument("--selection", nargs="*", help="the selection CSVs those answers are for "
+                                                    "(with --project: everything in 1_sample/)")
+    cal.add_argument("--project", help="the labelling project: the calibration goes in its 4_calibration/ folder")
+    cal.add_argument("--out", help="folder for the calibration, if not using --project")
+    cal.add_argument("--target", type=float, default=0.8, help="share of accepted names that should be right "
+                                                               "(default 0.8)")
+    cal.add_argument("--model", action="store_true", help="Perch: also fit the add-on model (needs save_scores "
+                                                          "results, --results, and about 150+ answers)")
+    cal.add_argument("--results", nargs="*", default=[], help="--model: results folders with Perch's saved scores")
+    cal.add_argument("--perch-labels", help="--model: Perch's labels.csv (default: from the Perch model)")
+    cal.add_argument("--describe", nargs="*", default=[], metavar="KEY=VALUE",
+                     help="say what this is, for reuse: e.g. device=song-meter habitat=farmland region=Wales "
+                          "season=2026-04/09 clip_selection=model")
+
+    def run_calibrate(a):
+        from ..pipelines.base import require
+        from . import calibrate as C
+        require("sklearn", "validation")
+        folder = _project(a)
+        if folder:
+            a.answers = a.answers or [str(x) for x in sorted((folder / "3_answers").glob("*.csv"))]
+            a.selection = a.selection or [str(x) for x in sorted((folder / "1_sample").glob("*.csv"))]
+            a.out = a.out or str(folder / "4_calibration")
+        if not a.answers or not a.selection:
+            _need("--answers and --selection")
+        if not a.out:
+            _need("--out")
+        describe = dict(kv.split("=", 1) for kv in a.describe if "=" in kv)
+        d = C.labelled(a.answers, a.selection)
+        cut = C.calibrate_cutoff(d, a.target)
+        model, labels = None, None
+        if a.model:
+            labels = C.perch_labels(a.perch_labels)
+            X, E, keep = C.unit_windows(d, C.score_files(a.results), labels)
+            model = C.calibrate_model(d.loc[keep].reset_index(drop=True), X, E, a.target)
+        f = C.save(Path(a.out), cut, C.by_score(d), describe, model, labels)
+        print(f"{cut['answers']} answers ({cut['right']} right). Cut-off for {cut['target_pct_right']}% right: "
+              f"{cut['cutoff']}. On held-out {cut['held_out_by']}s: {cut['held_out_pct_right']}% of what it "
+              f"accepts is right, keeping {cut['held_out_share_of_right_kept']}% of the right ones.")
+        if model:
+            m = model[1]
+            print(f"Add-on model: tells right from wrong {m['held_out_auc_model']} (score alone "
+                  f"{m['held_out_auc_score_only']}; 1 = perfectly, 0.5 = chance). Accepting at "
+                  f"{round(100 * a.target)}%+: {m['held_out_pct_right']}% right, keeping "
+                  f"{m['held_out_share_of_right_kept']}% of the right ones.")
+        for w in cut["warnings"] + (model[1]["warnings"] if model else []):
+            print("NOTE:", w)
+        print(f"Saved in {f.parent}. Next: cehbio validate apply-calibration <results> --calibration {f.parent}")
+    cal.set_defaults(func=run_calibrate)
+
+    ap = vsub.add_parser("apply-calibration", parents=[common], help="mark every detection with a project's "
+                         "calibration: above_cutoff (and p_right with a model)")
+    ap.add_argument("results", nargs="+", help="results folders (each with <deployment>_detections.parquet)")
+    ap.add_argument("--calibration", required=True, help="the folder cehbio validate calibrate wrote")
+
+    def run_apply(a):
+        import pandas as pd
+        from ..pipelines.base import require
+        from . import calibrate as C
+        require("sklearn", "validation")
+        for r in map(Path, a.results):
+            f = next(r.glob("*_detections.parquet"), None)
+            if f is None:
+                print(f"SKIPPED {r}: no *_detections.parquet (run `cehbio combine` first)")
+                continue
+            det = C.apply(pd.read_parquet(f), Path(a.calibration), C.score_files([r]))
+            out = f.with_name(f.name.replace("_detections.parquet", "_detections_calibrated.parquet"))
+            det.to_parquet(out, index=False)
+            extra = f", p_right for {int(det['p_right'].notna().sum())}" if "p_right" in det.columns else ""
+            print(f"{out}: {int(det['above_cutoff'].sum())} of {len(det)} detections above the cut-off{extra}")
+    ap.set_defaults(func=run_apply)

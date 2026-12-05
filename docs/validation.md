@@ -1,12 +1,13 @@
 # Manual validation
 
-The models make mistakes, so results should be checked by experts. `cehbio validate` does this in three steps, the same way for birds, bats and images:
+The models make mistakes, so results should be checked by experts. `cehbio validate` does this in three steps (and a fourth, to learn from them), the same way for birds, bats and images:
 
 | Step | What it does | Command |
 |---|---|---|
 | **1. Sample** | chooses *what* the experts check | `cehbio validate sample` |
 | **2. Prepare** | packages it for the *platform* they use: audio clips and a spreadsheet, or a [Mothbot](https://mothbot-classify.vercel.app) package | `cehbio validate prepare` |
 | **3. Collect** | reads their answers back, next to what the model said | `cehbio validate collect` |
+| **4. Calibrate** | sets *this project's* score cut-off from those answers, and checks it on sites it wasn't set on | `cehbio validate calibrate` ([Calibration](calibration.md)) |
 
 Sampling and packaging are separate, so the rules for choosing what to check stay the same whichever platform is used. A selection is a plain CSV, one row per item.
 
@@ -25,6 +26,7 @@ cehbio validate sample images --for all ~/ceh-biomonitoring-results/images/farm1
 cehbio validate prepare --project farm1                # packages for the experts
 #   ... send them, and put what comes back in 3_answers/returned/ ...
 cehbio validate collect --project farm1                # their answers, next to what the model said
+cehbio validate calibrate --project farm1              # this project's cut-off, in 4_calibration/
 ```
 
 ```

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+**Calibration: each project's own cut-off, from its expert checks**
+- `cehbio validate calibrate` sets the score at which a chosen share of names is right (default 80%), from the answers `cehbio validate collect` reads back. It tests that cut-off fairly, set without one site at a time and tried on that site, and reports the share right and the share of real detections kept. Notes warn when there are too few answers (about 50 is the minimum) or the held-out sites miss the target. Works for Perch, BirdNET and bats. With `--project` it reads `1_sample/` and `3_answers/` and writes to `4_calibration/`.
+- `--model` (Perch, with saved scores) also fits an add-on model that gives each detection a chance of being right, from Perch's scores, its embedding and how close the sound is to calls the expert confirmed or rejected. It needs about 150 to 250 answers to beat the cut-off, and is trained per project.
+- `--describe key=value ...` records what the calibration came from (recorder, habitat, region, season), so it can be reused for similar sites.
+- `cehbio validate apply-calibration <results> --calibration <folder>` adds `above_cutoff` (and `p_right`) to every detection, in `<deployment>_detections_calibrated.parquet`.
+- New guide: [Calibration](docs/calibration.md).
+
+**Mothbot common names are now optional**
+- Common names in Mothbot species lists are off unless you ask: `--common-names auto` (your organisation's list for the country, else GBIF's), `--common-names gbif`, or your own CSV. The `validation.common_names` setting takes the same values.
+
 **Moths: a second, more accurate way to name the species (MAMBO v3)**
 - `--set species_approach=hierarchical` names moths with **MAMBO v3**, one model for about 12,600 moth and butterfly species worldwide (Aarhus University, CC BY-NC-SA 4.0: non-commercial). The region's own model stays the default.
 - Your species list reweights its scores (1, 0.5, 0.01), genus and family scores are summed from the species, and each insect and track gets a name only as far as it can be trusted: `report_name` / `track_report_name` is the species at a score of 0.8 or more (`report_score`), otherwise the genus, then the family, otherwise "moth". The usual species columns are still there.
