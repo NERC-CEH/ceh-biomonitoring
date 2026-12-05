@@ -36,7 +36,7 @@ def write_job(settings: Settings, pipeline: Pipeline, country: str, deployment: 
         print("No GPU partition on this machine: running on CPU (slower).", flush=True)
         gpu = False
     cpus, qos = s.get("cpus"), (g.get("qos") if gpu else None) or s.get("qos")
-    many = s.get("multi_cpu") or {}             # e.g. JASMIN: the standard qos allows only 1 CPU per job
+    many = s.get("multi_cpu") or {}             # e.g. a cluster whose standard queue allows only 1 CPU per job
     want = pipeline.wants_cpus(params)
     if not gpu and want > int(cpus or 1) and many.get("cpus"):
         cpus, qos = min(want, int(many["cpus"])), many.get("qos") or qos
@@ -47,6 +47,7 @@ def write_job(settings: Settings, pipeline: Pipeline, country: str, deployment: 
         "qos": qos,
         "time": s.get("time"), "mem": s.get("mem"), "cpus-per-task": cpus,
         "gres": g.get("gres") if gpu else None,
+        "exclude": g.get("exclude") if gpu else None,     # GPU nodes whose GPU isn't working
     }
     sbatch_lines = "\n".join(f"#SBATCH --{k}={v}" for k, v in opts.items() if v not in (None, ""))
     job_dir.mkdir(parents=True, exist_ok=True)
@@ -99,6 +100,7 @@ def write_command_job(settings: Settings, job_name: str, argv: list[str], job_di
         "qos": (g.get("qos") if use_gpu else None) or s.get("qos"),
         "time": s.get("time"), "mem": s.get("mem"), "cpus-per-task": s.get("cpus"),
         "gres": g.get("gres") if use_gpu else None,
+        "exclude": g.get("exclude") if use_gpu else None,     # GPU nodes whose GPU isn't working
     }
     job_dir.mkdir(parents=True, exist_ok=True)
     (job_dir / "logs").mkdir(exist_ok=True)

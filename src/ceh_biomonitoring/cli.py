@@ -104,10 +104,12 @@ def cmd_check(args):
               "`cehbio tidy` moves it to ~/ceh-biomonitoring-results.")
     print(f"Temporary files : {s.tmp_root}" + ("" if Path(s.tmp_root).exists() else f"  ({later})"))
     print(f"Cluster (Slurm) : {'yes: big jobs are sent to the cluster' if s.get('slurm.enabled') else 'no: runs on this computer'}")
-    if s.get("slurm.enabled") and not s.get("slurm.account") and s.profile == "jasmin":
-        print(f"  NOTE: set your JASMIN Slurm account in {USER_SETTINGS}:\n        slurm:\n          account: <your account>")
-    if "scratch" in str(s.outputs_root):
-        print(f"  NOTE: results are going to scratch, which JASMIN clears. Set outputs_root in {USER_SETTINGS}.")
+    if s.get("slurm.enabled") and not s.get("slurm.account") and s.get("checks.slurm_account_needed"):
+        print(f"  NOTE: set your Slurm account in {USER_SETTINGS}:\n        slurm:\n          account: <your account>")
+    temp = s.get("checks.temporary_outputs")
+    if temp and temp in str(s.outputs_root):
+        print(f"  NOTE: results are going to a temporary area ({temp}), which is cleared after a while. "
+              f"Set outputs_root in {USER_SETTINGS}.")
     cred = objectstore.credentials_path(s)
     print(f"Credentials     : {cred}" + ("" if Path(cred).exists() else
                                        "  (not there: only needed for an upload login or object-store key, "
@@ -119,7 +121,7 @@ def cmd_check(args):
     elif used:
         print(f"Object store    : PROBLEM: {msg}")
     else:
-        print("Object store    : not set up (only needed if your data are in an object store such as JASMIN's)")
+        print("Object store    : not set up (only needed if your data are in an S3 object store)")
     missing = []
     for name, title, extra, inst, _ in pipelines.available():
         print(f"Pipeline {name:7s}: {'installed' if inst else 'not installed'}")
@@ -381,7 +383,7 @@ def cmd_combine(args):
 
 def cmd_apply_list(args):
     """Apply a species list (or none) to a finished moth run, without running the models again."""
-    from .species_lists import keep_unlikely, list_action, list_weights
+    from .species_lists import keep_unlikely
     s = _settings(args)
     _where(s, args, need_source=False)
     p = pipelines.get(args.pipeline)
@@ -398,8 +400,11 @@ def cmd_apply_list(args):
     if lst and not Path(lst).exists():
         raise SystemExit(f"Can't find the species list {lst}")
     from .pipelines.images import relist
-    note = relist.apply(rp.root, args.deployment, lst, list_action(params), list_weights(params),
-                        keep_unlikely(params), params.get("species_sure_score"))
+    from .pipelines.images import species as SP
+    action, weights = SP.list_settings(params)
+    report = SP.Hierarchy.for_run(params) if SP.approach(params) == "hierarchical" else None
+    note = relist.apply(rp.root, args.deployment, lst, action, weights,
+                        keep_unlikely(params), params.get("species_sure_score"), report=report)
     how = ("no list: the model's own guesses" if not lst else
            f"{Path(lst).name}, " + ("reweighted " + "/".join(f"{w:g}" for w in note["weights"])
                                     if note["action"] == "reweight" else "only species on the list"))
@@ -407,6 +412,86 @@ def cmd_apply_list(args):
           f"Updated in {rp.root}: the species columns of {args.deployment}_analysis_ready.parquet, "
           f"_tracks.parquet and _detections, and a note in {args.deployment}_qa.json. "
           f"Run it again with another list (or 'none') at any time.")
+
+
+def cmd_benchmark(args):
+    """cehbio benchmark images: score the species step on expert-labelled crops."""
+    from . import modelstore
+    from .pipelines.images import benchmark, model_list, no_compiler_fallback, species_model_name
+    from .pipelines.images import species as SP
+    no_compiler_fallback()
+    p = pipelines.get(args.pipeline)
+    params = _params(p, args)
+    s = _settings(args)
+    ml = model_list()
+    name = species_model_name(params, ml)
+    if not name:
+        raise SystemExit("No species model: give --set region=... (or species_approach=hierarchical).")
+    entry = ml["models"][name]
+    dev = params.get("device", "auto")
+    if dev == "auto":
+        import torch
+        dev = "cuda" if torch.cuda.is_available() else "cpu"
+    get = lambda m, part: modelstore.fetch(s, ml, m, part)  # noqa: E731
+    model = SP.load(name, entry, get, dev, params, modelstore.cache_dir(s))
+    benchmark.run(Path(args.labels), Path(args.out), params, model, root=Path(args.root) if args.root else None,
+                  batch_size=args.batch_size)
+
+
+def cmd_pack(args):
+    """cehbio pack build / info."""
+    from .pipelines.images import packs
+    if args.pack_command == "info":
+        if not args.pack:
+            found = packs.installed()
+            print("Installed country packs:" if found else "No country packs are installed (make one with "
+                  "`cehbio pack build`).")
+            for name, folder in sorted(found.items()):
+                print(f"  {name:12s} {folder}")
+            return
+        pack = packs.load(packs.find(args.pack))
+        m = pack.meta
+        print(f"{m.get('title', pack.name)}  ({pack.folder})")
+        sm = m.get("species_model", {})
+        print(f"  made {m.get('made')} by {m.get('made_by') or '?'}, with {sm.get('name')} "
+              f"(extra views: {sm.get('extra_views', 'none')})")
+        print(f"  {m.get('photos', 0):,} expert-checked photos; {m.get('labels', {}).get('species', 0)} species or "
+              f"morphospecies; by rank: {m.get('labels', {}).get('by_rank')}")
+        print(f"  new species? cut-off {m.get('new_species', {}).get('cutoff')}; model share "
+              f"{pack.setting('model_share')}; species missing from the report levels: {m.get('unlisted_level')}")
+        print(f"  species list: {m.get('species_list') or 'none'}; report levels: {m.get('report_levels') or 'none'}")
+        if pack.groups:
+            groups = sorted(set(pack.groups.values()))
+            print(f"  look-alike groups ({len(groups)}; used with --set look_alikes=yes):")
+            for g in groups:
+                print(f"    {g}")
+        return
+    from . import modelstore
+    from .pipelines.images import latest, model_list, no_compiler_fallback
+    from .pipelines.images import species as SP
+    no_compiler_fallback()
+    s = _settings(args)
+    ml = model_list()
+    name = args.species_model or latest("species", "global", ml)
+    if name not in ml["models"]:
+        raise SystemExit(f"Unknown species model '{name}'. See: cehbio models")
+    entry = ml["models"][name]
+    dev = args.device
+    if dev == "auto":
+        import torch
+        dev = "cuda" if torch.cuda.is_available() else "cpu"
+    params = {"species_extra_views": args.extra_views}
+    get = lambda m, part: modelstore.fetch(s, ml, m, part)  # noqa: E731
+    model = SP.load(name, entry, get, dev, params, modelstore.cache_dir(s))
+    print(f"Making the country pack '{args.name}' with {name} (extra views {args.extra_views}) ...", flush=True)
+    meta = packs.build(Path(args.labels), Path(args.out), model, entry, args.name, title=args.title,
+                       species_list=Path(args.species_list) if args.species_list else None,
+                       report_levels=args.report_levels,
+                       unlisted_level=args.unlisted_level, made_by=args.made_by,
+                       root=Path(args.root) if args.root else None, settings={"model_share": args.model_share},
+                       cache=Path(args.cache) if args.cache else None)
+    print(f"Done: {args.out} ({meta['photos']:,} photos, {meta['labels']['species']} species or morphospecies).\n"
+          f"Use it with:  --set species_approach=hierarchical --set country_pack={args.out}")
 
 
 def cmd_models(args):
@@ -420,15 +505,19 @@ def cmd_models(args):
     newest = {latest(st, models=ml) for st in ("detector", "binary", "order")}
     newest |= {latest("species", m["region"], ml) for m in ml["models"].values() if m.get("stage") == "species"}
     titles = {"detector": "Finding insects", "binary": "Moth or not", "order": "Order",
-              "species": "Species (choose with --set region=...)"}
+              "species": "Species (a country's model: --set region=...; the global model: "
+                         "--set species_approach=hierarchical)"}
     for stage, title in titles.items():
         print(title)
         for name, m in ml["models"].items():
             if m.get("stage") != stage:
                 continue
-            w = m["files"]["weights"]
-            here = (modelstore.cache_dir(s) / (w.get("asset") or w["name"])).exists() or any(
-                modelstore._local_index(d).get(w["name"]) for d in modelstore.search_dirs(s))
+            w = (m.get("files") or {}).get("weights")
+            if w:
+                here = (modelstore.cache_dir(s) / (w.get("asset") or w["name"])).exists() or any(
+                    modelstore._local_index(d).get(w["name"]) for d in modelstore.search_dirs(s))
+            else:                                    # fetched by its own package (e.g. MAMBO, from Hugging Face)
+                here = any((modelstore.cache_dir(s) / "huggingface").glob("models--*"))
             region = f"region={m['region']:<13}" if m.get("region") else " " * 20
             print(f" {'*' if name in newest else ' '} {name:30s} {region} {str(m.get('released', '')):10s} "
                   f"{m.get('licence', '')[:30]:30s} {'(on this machine)' if here else ''}")
@@ -438,7 +527,7 @@ def cmd_models(args):
 # ---------------------------------------------------------------------------- parser
 def build_parser() -> argparse.ArgumentParser:
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("--profile", help="machine profile, e.g. jasmin or local (default: detected)")
+    common.add_argument("--profile", help="machine profile, e.g. local, or a cluster's from a plug-in (default: detected)")
 
     dep = argparse.ArgumentParser(add_help=False)
     dep.add_argument("pipeline", help="e.g. birds, bats")
@@ -555,6 +644,8 @@ def build_parser() -> argparse.ArgumentParser:
     _add_video(sub, common)
     from .videos.soundscape import add_command as _add_soundscape
     _add_soundscape(sub, common)
+    from .pipelines.images.trackreview import add_command as _add_tracks
+    _add_tracks(sub, common)
     from .reporting.html import add_command as _add_report
     _add_report(sub, common)
     sub.add_parser("combine", parents=[common, dep], help="merge chunk outputs + QA").set_defaults(func=cmd_combine)
@@ -568,10 +659,65 @@ def build_parser() -> argparse.ArgumentParser:
                     "likelihood), or 'none' for the model's own guesses")
     al.add_argument("--action", choices=["remove", "reweight"], help="remove: only species on the list; reweight: "
                     "every species, scores weighted by the list (default: as the run was set)")
-    al.add_argument("--weights", help="reweight: expected that month, on the list, not on the list (default 1,0.5,0.1)")
+    al.add_argument("--weights", help="reweight: expected that month, on the list, not on the list (default 1,0.5,0.1; "
+                    "1,0.5,0.01 for hierarchical runs)")
     al.add_argument("--unlikely", choices=["flag", "remove"], help="species the list marks unlikely that month")
     al.add_argument("--sure-score", type=float, help="adds species_sure / track_species_sure at this score (one you chose from expert checks)")
     al.set_defaults(func=cmd_apply_list)
+
+    pk = sub.add_parser("pack", parents=[common],
+                        help="moths: make or look at a country pack (reference bank of expert-checked photos)",
+                        description="A country pack adds what a country's experts know to the hierarchical approach "
+                                    "(--set species_approach=hierarchical): a reference bank of expert-checked crops, "
+                                    "a 'new species?' check and, optionally, a species list and report levels. "
+                                    "See docs/images.md.")
+    pk_sub = pk.add_subparsers(dest="pack_command", required=True)
+    pb = pk_sub.add_parser("build", help="make a pack from expert labels",
+                           description="Runs the species model on every labelled crop (its fingerprints make the "
+                                       "bank) and sets the 'new species?' cut-off by testing the bank on nights it "
+                                       "hasn't seen. The labels file needs: label (scientific name or "
+                                       "morphospecies), rank (species, morphospecies, genus, family, order or "
+                                       "'not insect'), and crop_path (a crop image) or image_path + x_min, y_min, "
+                                       "x_max, y_max. Optional: genus, family, site, night.")
+    pb.add_argument("labels", help="CSV of expert labels, one row per crop")
+    pb.add_argument("--name", required=True, help="the pack's name, e.g. the region it is for (uk)")
+    pb.add_argument("--out", required=True, help="folder to write the pack to")
+    pb.add_argument("--title", default="", help="a longer description")
+    pb.add_argument("--species-model", default="", help="default: the global model (as the hierarchical approach uses)")
+    pb.add_argument("--extra-views", choices=["on", "off"], default="on",
+                    help="must match how the pack will be used (species_extra_views); default on")
+    pb.add_argument("--species-list", help="the country's species list, used when a run gives none")
+    pb.add_argument("--report-levels", default="auto", help="auto (default: worked out from the labels, with "
+                    "reasons), none, or your own CSV: name, level (species, genus, family, moth), why")
+    pb.add_argument("--unlisted-level", default="genus", choices=["species", "genus", "family", "moth"],
+                    help="how far to name species with no expert-checked photos in the pack (default genus)")
+    pb.add_argument("--model-share", type=float, default=0.25, help="how much the model's scores count against "
+                    "the bank's votes (default 0.25)")
+    pb.add_argument("--made-by", default="", help="who made it (recorded in pack.yml)")
+    pb.add_argument("--root", help="folder the crop/image paths are relative to (default: the labels file's folder)")
+    pb.add_argument("--device", default="auto", help="auto, cpu or cuda")
+    pb.add_argument("--cache", help="a file to keep the model's results in: making the pack again from the same "
+                    "labels (e.g. with other settings) then takes minutes, not hours")
+    pi = pk_sub.add_parser("info", help="what a pack is and what made it")
+    pi.add_argument("pack", nargs="?", default="", help="a pack name or folder (default: list the installed packs)")
+    pk.set_defaults(func=cmd_pack)
+
+    bm = sub.add_parser("benchmark", parents=[common],
+                        help="moths: how well the species step names expert-checked crops",
+                        description="Runs the species step on crops experts have named, without and with your "
+                                    "species list, and (for --set species_approach=hierarchical) how far each name "
+                                    "went and how often it was right. The labels file is the one `cehbio pack build` "
+                                    "reads. Test only on photos the model and any country pack haven't seen.")
+    bm.add_argument("pipeline", choices=["images"])
+    bm.add_argument("labels", help="CSV of expert labels, one row per crop (label, rank, crop_path ...)")
+    bm.add_argument("--out", required=True, help="folder for summary.csv and crops.csv")
+    bm.add_argument("--set", action="append", metavar="NAME=VALUE",
+                    help="settings as for `cehbio run images`, e.g. region=uk, species_list=..., "
+                         "species_approach=hierarchical, species_extra_views=off, country_pack=none")
+    bm.add_argument("--config", help="a settings file, as for cehbio run")
+    bm.add_argument("--root", help="folder the crop/image paths are relative to (default: the labels file's folder)")
+    bm.add_argument("--batch-size", type=int, default=32)
+    bm.set_defaults(func=cmd_benchmark)
 
     # Plug-ins (e.g. the internal repo) add commands via entry-point group "ceh_biomonitoring.commands":
     # each entry point is a function add(subparsers, common_parser) that registers its own sub-command.
@@ -613,8 +759,23 @@ def _new_version_notice() -> None:
         print(msg + "\n", file=sys.stderr, flush=True)
 
 
+def _trust_this_computer() -> None:
+    """Use the computer's own trusted certificates for downloads (models, GBIF, uploads). Organisation networks
+    that check web traffic (e.g. UKCEH's) re-sign it with their own certificate, which Python's built-in list
+    doesn't know, so first-time model downloads fail. CEHBIO_NO_TRUSTSTORE=1 switches this off."""
+    import os
+    if os.environ.get("CEHBIO_NO_TRUSTSTORE"):
+        return
+    try:
+        import truststore
+        truststore.inject_into_ssl()
+    except Exception:  # noqa: BLE001 - not installed, or this Python can't: keep the built-in list
+        pass
+
+
 def main(argv: list[str] | None = None) -> None:
     import sys as _sys
+    _trust_this_computer()
     argv = _sys.argv[1:] if argv is None else argv
     if not argv:
         try:

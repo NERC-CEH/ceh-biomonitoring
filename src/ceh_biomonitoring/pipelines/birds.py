@@ -40,6 +40,12 @@ def perch_handle(params: dict, gpu: bool) -> str:
     return (PERCH_GPU if gpu else PERCH_CPU) if h == "auto" else h
 
 
+
+def _threads_arg(analyze) -> str:
+    """BirdNET-Analyzer 2.x calls the number of CPU threads `threads`; 3.0 calls it `n_workers`."""
+    import inspect
+    return "n_workers" if "n_workers" in inspect.signature(analyze).parameters else "threads"
+
 class Birds(Pipeline):
     name = "birds"
     title = "Birds with BirdNET or Perch (audible recordings)"
@@ -131,7 +137,7 @@ class Birds(Pipeline):
                 if path.parent != audio_dir:
                     shutil.move(str(path), audio_dir / path.name)
             kwargs = {"min_conf": float(params["min_conf"]), "overlap": float(params["overlap"]), "rtype": "csv",
-                      "threads": threads}
+                      _threads_arg(analyze): threads}
             if kind == "month":
                 kwargs["slist"] = str(self._birdnet_slist(slist, value, workdir, keep_unlikely(params)))
             elif kind == "week":

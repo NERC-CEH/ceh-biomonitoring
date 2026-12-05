@@ -2,7 +2,7 @@
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24730202.svg)](https://doi.org/10.5281/zenodo.24730202)
 
-Tools from the UK Centre for Ecology & Hydrology (UKCEH) for monitoring wildlife with automated recorders and light traps: find birds, bats and moths in your recordings and photos, have the results checked by experts, and turn them into tables, reports and videos. On a laptop, on JASMIN or on another computing cluster, in Python or in R.
+Tools from the UK Centre for Ecology & Hydrology (UKCEH) for monitoring wildlife with automated recorders and light traps: find birds, bats and moths in your recordings and photos, have the results checked by experts, and turn them into tables, reports and videos. On a laptop or a computing cluster, in Python or in R.
 
 ## Which are you?
 
@@ -103,11 +103,11 @@ UKCEH also offers further analysis as a service: regional species lists, noise f
 
 ## Install
 
-Nothing to install first: no Miniforge, conda or admin rights. The installer fetches everything itself and keeps it in one folder of its own. It gets Python 3.11 and the packages through a small program called [uv](https://docs.astral.sh/uv).
+Nothing to install first: no Miniforge, conda or admin rights. The installer fetches everything itself and keeps it in one folder of its own. It gets Python 3.14 and the packages through a small program called [uv](https://docs.astral.sh/uv).
 
 **Windows:** download this repository (green **Code** button, then **Download ZIP**), unzip it, and double-click **`install-windows.bat`**. It shows a menu: type the numbers of what you want (e.g. `1 2` for birds and bats, or `6` for everything) and press Enter.
 
-**Mac, Linux or JASMIN:**
+**Mac, Linux or a cluster:**
 
 ```bash
 git clone https://github.com/NERC-CEH/ceh-biomonitoring.git
@@ -121,7 +121,7 @@ Then open a **new** terminal (on Windows, **Windows PowerShell** from the Start 
 
 - **Keep up to date:** `cehbio update` gets the newest code, models and packages (in R: `cehbio_update()`). When a newer version is out, `cehbio check`, `cehbio run` and `cehbio status` say so in one line, and so does `library(cehbio)` (checked at most once a day; set `CEHBIO_NO_UPDATE_CHECK=1` to turn it off). `cehbio versions` shows what you're using, and every result records the exact versions that made it.
 - **Hear about new versions by email:** on the [GitHub page](https://github.com/NERC-CEH/ceh-biomonitoring), click **Watch**, then **Custom**, tick **Releases**, then **Apply** (needs a free GitHub account). Each release lists what changed.
-- **JASMIN:** install on a sci server (e.g. `ssh sci-vm-04`), not a login node.
+- **A cluster:** install on an interactive server, not a login node. For Perch on GPUs, add `gpu`: `./install.sh birds gpu`.
 - **Where it goes:** `%LOCALAPPDATA%\ceh-biomonitoring` (Windows) or `~/.local/share/ceh-biomonitoring` (Mac, Linux), or the folder in `CEHBIO_HOME`. Prefer conda? `./install.sh --conda bats`.
 
 ## Start here
@@ -214,6 +214,7 @@ This toolkit runs models made by other teams. **Check each model's licence befor
 | Images | **flat-bug** M v2: finding insects, with outlines | Svenning, Geissmann et al. | [flat-bug](https://github.com/darsa-group/flat-bug) | MIT | Yes | see the flat-bug repository |
 | Images | **Moth vs non-moth** (2024) | Rolnick lab, Mila (AMI project) | [ami-data-companion](https://github.com/RolnickLab/ami-data-companion) | code AGPL-3.0; **no licence stated for the model weights** | **Ask first**: contact the Rolnick lab | see the source repository |
 | Images | **Insect order** (10 May 2024) | Bjerge et al., Aarhus University | [MCC24-trap](https://github.com/kimbjerge/MCC24-trap) | GPL-3.0 (code and weights: the weights are part of the GPL-3.0 repository) | Yes, on GPL-3.0 terms (share changes to the model or code under the same licence) | Bjerge, K. et al. (2025). Towards edge processing of images from insect camera traps. *Remote Sensing in Ecology and Conservation*. doi:10.1002/rse2.70007 |
+| Images | **Moth species, worldwide**: MAMBO v3 "Nemo", about 12,600 species (`--set species_approach=hierarchical`) | Asger Svenning and colleagues, Aarhus University (MAMBO project) | [Hugging Face](https://huggingface.co/asgersvenning/MAMBO-v3) (downloaded unchanged; code: [mini_trainer](https://github.com/asgersvenning/mini_trainer), MIT) | CC BY-NC-SA 4.0 | **No** | the MAMBO project |
 | Images | **Moth species**, one model per region (`cehbio models`) | The Alan Turing Institute and UKCEH, for the AMBER project | this repository's [model release](https://github.com/NERC-CEH/ceh-biomonitoring/releases/tag/models-2026.11) (copied unchanged from the AMBER project) | CC BY-NC 4.0 | **No** | the AMBER project |
 
 > **Commercial use, in short:** flat-bug, Perch and the insect order model can be used commercially (on their licences' terms). BirdNET, BatDetect2 and the moth species models are **non-commercial only**. The moth vs non-moth model's weights have **no stated licence**, so ask its authors first. You can switch a model off or choose another with `--set` (see each pipeline's guide). This is a summary, not legal advice: the licence texts at each source are what count.
@@ -238,7 +239,7 @@ For questions about uploading data to UKCEH, contact **Alyssa Duffy** at [alyduf
 | **deployment** | one recorder or trap, at one place, over one period |
 | **project** | a set of deployments that belong together; their results share a folder |
 | **part** (or chunk) | about 100 files, processed together. A cluster runs many parts at once |
-| **cluster** | a group of shared computers, e.g. JASMIN, where long jobs run while you do something else |
+| **cluster** | a group of shared computers where long jobs run while you do something else |
 | **bucket** | a folder in an online object store, where data uploaded to UKCEH is kept |
 
 ### What's in this repository

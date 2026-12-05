@@ -3,7 +3,7 @@
 #
 #   powershell -ExecutionPolicy Bypass -File install.ps1 bats          (or: birds, images, "birds bats", all)
 #
-# It gets uv (a small program that fetches Python and packages), which gets Python 3.11, and puts
+# It gets uv (a small program that fetches Python and packages), which gets Python 3.14, and puts
 # everything in %LOCALAPPDATA%\ceh-biomonitoring (or $env:CEHBIO_HOME). The `cehbio` command then works in
 # any new terminal. R users can do the same from R with cehbio::cehbio_install(): it uses the same folder.
 #
@@ -53,11 +53,28 @@ if (-not (Test-Path $Uv)) {
 & $Uv --version | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "This computer won't run uv ($Uv). If programs in your user folder are blocked, ask IT to allow it." }
 
+$PythonVersion = "3.14"                   # the Python the toolkit runs on (one place: change it here)
 $Env_ = Join-Path $Home_ "env"
 $Py = Join-Path $Env_ "Scripts\python.exe"
+$Old = $null
+# An environment on an older Python is rebuilt once, with the same pipelines (the models are kept: they
+# are in your user folder's .cache). The old one is set aside until the new one works.
+if (Test-Path $Py) {
+    & $Py -c "import sys; sys.exit(sys.version_info < tuple(map(int, '$PythonVersion'.split('.'))))"
+    if ($LASTEXITCODE -ne 0) {
+        $Had = & $Py -c "import importlib.util as u; print(','.join(n for n, m in [('birds','tensorflow'),('bats','batdetect2'),('images','flat_bug'),('validation','sklearn'),('videos','av')] if u.find_spec(m)))"
+        $Shown = if ($Had) { $Had } else { "core only" }
+        Write-Host "Your toolkit runs on an older Python: rebuilding it on Python $PythonVersion, with the pipelines you have ($Shown)."
+        if ($Had) { $Extras = ((@($Extras -split ",") + @($Had -split ",")) | Select-Object -Unique) -join "," }
+        $Old = Join-Path $Home_ "env-old"
+        if (Test-Path $Old) { Remove-Item $Old -Recurse -Force }
+        try { Move-Item $Env_ $Old }
+        catch { throw "Couldn't set the old environment aside ($Env_): close any program using cehbio (R, terminals, VS Code), then run this again." }
+    }
+}
 if (-not (Test-Path $Py)) {
     Write-Host "Making the toolkit's Python environment (once) ..."
-    & $Uv venv --seed --python 3.11 $Env_
+    & $Uv venv --seed --python $PythonVersion $Env_
     if ($LASTEXITCODE -ne 0) { throw "The Python environment wasn't made: see the messages above." }
 }
 
@@ -89,6 +106,7 @@ if (-not $env:CEHBIO_NO_COMMAND) {
     }
 }
 
+if ($Old) { Remove-Item $Old -Recurse -Force -ErrorAction SilentlyContinue }   # the new environment works: the old one can go
 # the downloads aren't needed once installed: empty uv's cache (several GB)
 try { & $Uv cache clean --quiet | Out-Null } catch { }
 Write-Host ""

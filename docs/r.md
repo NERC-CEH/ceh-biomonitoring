@@ -15,7 +15,7 @@ cehbio_install("bats")      # the pipelines you want: "birds", "bats", "images",
 
 What it does, once:
 
-- for the pipelines (the models): gets [uv](https://docs.astral.sh/uv), a small program that fetches Python 3.11, and installs the pipelines you chose into the toolkit's own Python environment;
+- for the pipelines (the models): gets [uv](https://docs.astral.sh/uv), a small program that fetches Python 3.14, and installs the pipelines you chose into the toolkit's own Python environment;
 - gets the R packages reports use (quarto, knitr, ggplot2) and Quarto itself, for Word and PDF;
 - makes the `cehbio` command, so the same install works from a terminal too.
 

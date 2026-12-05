@@ -5,9 +5,9 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ceh-biomonitoring"
 version = "0.4.0"
-description = "Biodiversity monitoring pipelines from UKCEH: birds (BirdNET or Perch), bats (BatDetect2) and moths/insects in light-trap images, on JASMIN, HPC or a laptop, plus uploading data to UKCEH."
+description = "Biodiversity monitoring pipelines from UKCEH: birds (BirdNET or Perch), bats (BatDetect2) and moths/insects in light-trap images, on a laptop or a computing cluster, plus uploading data to UKCEH."
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 license = { text = "MIT" }
 authors = [{ name = "UKCEH Biomonitoring" }]
 
@@ -20,26 +20,31 @@ dependencies = [
     "boto3>=1.34",
     "pyyaml>=6",
     "requests>=2.31",             # cehbio upload
+    "truststore>=0.10",           # model downloads trust the computer's own certificates (organisation networks)
 ]
 
 [project.optional-dependencies]
 # Install only what you need, e.g.  pip install -e ".[bats]"  or  ".[birds,bats]"
 birds = [
-    "birdnet-analyzer>=2.4",      # BirdNET (weights are CC BY-NC-SA: non-commercial only)
+    "birdnet-analyzer>=2.4,<3",   # BirdNET (weights are CC BY-NC-SA: non-commercial only). 3.0 (new BirdNET+ model,
+                                  # new output layout) needs the birds pipeline updated first
     "tensorflow>=2.21",           # also runs Perch (Apache 2.0, OK for commercial work)
     "kagglehub>=0.3",             # downloads the Perch model
     "librosa>=0.11",
     "soundfile>=0.13",
+    "audioread>=3",               # reads sound formats soundfile can't (Python 3.13+ no longer brings it)
 ]
 bats = [
     "batdetect2>=1.3",
     "soundfile>=0.13",
+    "audioread>=3",               # BatDetect2 needs it; pip no longer adds it for you on Python 3.13+
 ]
 images = [
     "torch>=2.2",
     "torchvision>=0.17",
     "timm>=1.0",                  # moth / non-moth model
     "flat-bug>=1.2",              # insect detector (MIT)
+    "mambo-v3[onnx,hub,torch]>=0.3.1",  # MAMBO v3 global moth model (code MIT; weights CC BY-NC-SA: non-commercial only)
     "opencv-python-headless>=4.8",
     "pillow>=10",
     "matplotlib>=3.8",            # cehbio mask draw
@@ -68,7 +73,7 @@ dev = [
     "matplotlib>=3.8",
     "pillow>=10",                 # mask tests
 ]
-gpu = [                           # TensorFlow that can use NVIDIA GPUs (Linux), for Perch on a GPU cluster such as JASMIN
+gpu = [                           # TensorFlow that can use NVIDIA GPUs (Linux), for Perch on a GPU cluster
     "tensorflow[and-cuda]>=2.21; sys_platform == 'linux'",
 ]
 all = [
@@ -82,7 +87,7 @@ cehbio = "ceh_biomonitoring.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-ceh_biomonitoring = ["profiles/*.yml", "device_profiles/*.yml", "pipelines/images/*.yml", "examples.yml"]
+ceh_biomonitoring = ["profiles/*.yml", "device_profiles/*.yml", "pipelines/images/*.yml", "pipelines/images/data/*", "examples.yml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

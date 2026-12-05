@@ -9,7 +9,11 @@ For each photo, in time order through each night:
   3. keep the best boxes     at most max_crops_per_image, by detector score (the rest are counted)
   4. moth or not             moth-vs-nonmoth-v1
   5. which order             insect-order-v2 (16 groups, e.g. Lepidoptera Macros, Coleoptera)
-  6. which species           the region's species model, for moths / Lepidoptera only (top_n guesses)
+  6. which species           for moths / Lepidoptera only (top_n guesses), with either
+                               - the region's species model (species_approach=country, the default), or
+                               - the global moth model MAMBO v3 and the steps after it: species list,
+                                 genus and family added up from the species, and a reporting ladder
+                                 (species_approach=hierarchical; see species.py)
   7. tracking                each crop's best match in the previous photo; joined into tracks when
                              everything is combined (<deployment>_analysis_ready / _tracks)
 
@@ -51,10 +55,50 @@ def resolve(name: str, stage: str, models: dict | None = None) -> str:
     return latest(stage, models=models) if name in ("", "latest", None) else name
 
 
+def tracking_method(params: dict) -> str:
+    """simple (the default, as before) or careful (careful.py)."""
+    v = str(params.get("tracking") or "simple").strip().lower()
+    if v not in ("simple", "careful"):
+        raise SystemExit(f"Unknown tracking '{v}': use simple or careful.")
+    return v
+
+
+def make_tracks(rows: pd.DataFrame, params: dict, ddir: Path, deployment: str):
+    """Tracks by the chosen method: (analysis_ready rows, one row per track)."""
+    from .tracking import build_tracks
+    if tracking_method(params) != "careful":
+        return build_tracks(rows, float(params.get("track_cost_threshold", 1.0)))
+    from . import careful, relist
+    from .species import read_fingerprints
+    f = relist.join_fingerprints(ddir, deployment)
+    if f is None:
+        f = relist.guesses_file(ddir, deployment).with_name(f"{deployment}_fingerprints.npz")
+    fps = {}
+    if f.exists():
+        k, a, _ = read_fingerprints(f)
+        fps = {(Path(str(p)).name, c): v for p, c, v in zip(k["image_path"], k["crop_status"], a)}
+    else:
+        print("NOTE: no fingerprints for careful tracking (no species model ran): using place and size only.",
+              flush=True)
+    return careful.build_tracks(rows, fps, params)
+
+
+def species_model_name(params: dict, models: dict | None = None) -> str:
+    """The species model a run uses: named, else the global model for the hierarchical approach, else the
+    region's model, else none."""
+    from .species import approach
+    if params.get("species_model"):
+        return params["species_model"]
+    if approach(params) == "hierarchical":
+        return latest("species", "global", models)
+    return species_model_for(params["region"], models) if params.get("region") else ""
+
+
 def species_model_for(region: str, models: dict | None = None) -> str:
     models = models or model_list()
     region = region.strip().lower().replace("_", "-").replace(" ", "-")
-    regions = sorted({m["region"] for m in models["models"].values() if m.get("stage") == "species"})
+    regions = sorted({m["region"] for m in models["models"].values()
+                      if m.get("stage") == "species" and m.get("region") != "global"})
     if region not in regions:
         raise SystemExit(f"No species model for region '{region}'. Regions: {', '.join(regions)}")
     return latest("species", region, models)
@@ -103,7 +147,7 @@ def recording_session(dt: datetime | None) -> str:
 
 def no_compiler_fallback() -> None:
     """The insect detector (flat-bug) asks PyTorch to compile some of its steps, which needs a C++ compiler.
-    Many cluster nodes (e.g. Polar's) and most laptops have none, and then EVERY photo fails. Without one,
+    Many cluster nodes (e.g. CPU-only ones) and most laptops have none, and then EVERY photo fails. Without one,
     switch compiling off: the same results, a little slower. Must run before torch is imported."""
     import shutil
     if os.environ.get("TORCHDYNAMO_DISABLE") or os.environ.get("TORCH_COMPILE_DISABLE"):
@@ -130,6 +174,17 @@ class Images(Pipeline):
     defaults = {
         "region": "",                  # species model for this region, e.g. uk, thailand (cehbio models)
         "species_model": "",           # or name a species model exactly
+        "species_approach": "country", # country = the region's species model; hierarchical = the global moth
+                                       # model (MAMBO v3, non-commercial) + species list, genus/family, ladder
+        "species_extra_views": "auto", # hierarchical: look at each crop several times and average (more
+                                       # accurate, about 3x slower); off for slow laptops
+        "report_score": 0.8,           # hierarchical: report the species at this score or more, else the
+                                       # genus, else the family, else just "moth"
+        "country_pack": "auto",        # hierarchical: a country pack (reference bank of expert-checked photos,
+                                       # "new species?" check, report levels): auto = one installed for the
+                                       # region, if any; none; a pack name; or a folder (cehbio pack build)
+        "look_alikes": "no",           # hierarchical, with a country pack: yes = report species the experts'
+                                       # photos show get mixed up as a group ("A / B") instead of the family
         "detector": "latest",          # latest = the newest model for each step (cehbio models)
         "binary_model": "latest",
         "order_model": "latest",
@@ -145,8 +200,10 @@ class Images(Pipeline):
         "keep_guesses": 50,            # also keep this many of the model's own guesses per crop, before any
                                        # list, in working/: so `cehbio apply-list` can change the list later
         "species_list": "",            # CSV with a 'species' column (see species_lists.py)
-        "species_list_action": "remove",  # remove = guesses only from the list; reweight = weight the scores
-        "species_list_weights": "1,0.5,0.1",  # reweight: expected that month, on the list, not on the list
+        "species_list_action": "",     # remove = guesses only from the list; reweight = weight the scores.
+                                       # Empty: remove for country models, reweight for hierarchical
+        "species_list_weights": "",    # reweight: expected that month, on the list, not on the list.
+                                       # Empty: 1,0.5,0.1 for country models, 1,0.5,0.01 for hierarchical
         "species_list_unlikely": "flag",  # species marked unlikely that month: flag (top guess) | remove
         "species_sure_score": None,    # a score from your expert checks: adds species_sure (True when the top score is at least
                                        # this) and track_species_sure. Below it: check, or report genus/family
@@ -161,7 +218,12 @@ class Images(Pipeline):
         "save_outlines": False,        # each insect's outline + area, length, width (for biomass)
         "save_overlays": False,        # flat-bug's overlay image of each photo (outlines drawn on it)
         "pixels_per_mm": None,         # camera scale: also give outline sizes in mm / mm²
-        "track_cost_threshold": 1.0,   # link crops between photos at or below this cost
+        "tracking": "simple",          # simple = as before (best match in the photo just before);
+                                       # careful = one-to-one, allows missed photos, never joins a moth that
+                                       # flew off and came back (flags it: possible_same_as), says why
+        "track_cost_threshold": 1.0,   # simple: link crops between photos at or below this cost
+        "tracking_max_missed": 2,      # careful: photos an insect can be missed in and keep its track
+        "tracking_max_move": 1.0,      # careful: how far (body lengths) an insect can move between photos
         "batch_size": 64,
         "device": "auto",              # auto | cuda | cpu
         "deployment_name": "", "lat": None, "lon": None,
@@ -197,9 +259,11 @@ class Images(Pipeline):
         det_name = resolve(params.get("detector"), "detector", ml)
         bin_name = resolve(params.get("binary_model"), "binary", ml)
         ord_name = resolve(params.get("order_model"), "order", ml)
-        species = params.get("species_model") or (species_model_for(params["region"], ml) if params.get("region") else "")
+        from . import species as SP
+        species = species_model_name(params, ml)
         key = (dev, det_name, bin_name, ord_name, species, params.get("detector_score_threshold"),
-               params.get("detector_min_size"), params.get("detector_precision"))
+               params.get("detector_min_size"), params.get("detector_precision"),
+               SP.extra_views(params), params.get("species_threads"))
         if self._loaded.get("key") == key:
             return self._loaded
         settings = Settings.load()
@@ -218,13 +282,19 @@ class Images(Pipeline):
             get(bin_name, "weights"), get(bin_name, "labels"), dev, ml["models"][bin_name].get("kind", ""))
         loaded["order"], loaded["order_labels"], loaded["order_table"] = nets.load_order(
             get(ord_name, "weights"), get(ord_name, "labels"), dev)
-        loaded["species"], loaded["species_labels"] = (
-            nets.load_species(get(species, "weights"), get(species, "labels"), dev) if species else (None, []))
+        if species and species not in ml["models"]:
+            raise SystemExit(f"Unknown species model '{species}'. See: cehbio models")
+        entry = ml["models"][species] if species else {}
+        if entry.get("licence", "").lower().find("non-commercial") >= 0 and entry.get("kind") == "mambo":
+            print(f"NOTE: {entry.get('title', species)} is licensed {entry['licence']}: NON-COMMERCIAL use only.",
+                  flush=True)
+        loaded["species"] = SP.load(species, entry, get, dev, params, modelstore.cache_dir(settings)) if species else None
+        loaded["species_labels"] = loaded["species"].labels if species else []
         loaded["provenance"] = {
             "detector": modelstore.describe(ml, det_name),
             "binary": modelstore.describe(ml, bin_name),
             "order": modelstore.describe(ml, ord_name),
-            "species": modelstore.describe(ml, species) if species else None,
+            "species": ({**modelstore.describe(ml, species), **loaded["species"].provenance()} if species else None),
             "device": dev,
         }
         if not species:
@@ -297,14 +367,27 @@ class Images(Pipeline):
                            or chunk.get("deployment_id"))
         rules = F.load_rules(params.get("filters"))
         thr, cap, bs = float(params["box_threshold"]), int(params["max_crops_per_image"]), int(params["batch_size"])
-        from ...species_lists import (SpeciesList, keep_unlikely, list_action, list_vector, list_weights, norm,
-                                      rank_by_vector)
+        from ...species_lists import SpeciesList, keep_unlikely, list_vector, norm, rank_by_vector
+        from . import species as SP
+        hier = SP.approach(params) == "hierarchical"
+        want_fp = hier or tracking_method(params) == "careful"     # careful tracking uses any model's fingerprint
         slist, list_vecs = None, {}
-        action, weights = list_action(params), list_weights(params)
+        action, weights = SP.list_settings(params)
+        after_rows, fp_keys, fps, used_rows, bank_rows = [], [], [], [], []
         n_keep = max(int(params.get("keep_guesses") or 0), 0)
         guesses: list[dict] = []
-        if params.get("species_list") and M["species"] is not None:
-            slist = SpeciesList(params["species_list"])
+        HY = SP.Hierarchy.for_model(params, M["species"]) if hier and M["species"] is not None else None
+        list_file = params.get("species_list") or (HY.species_list if HY else None)
+        if HY is not None:
+            print(f"Hierarchical: {M['species'].name}, {HY.describe()}; report at species from a score of {HY.cut:g}",
+                  flush=True)
+            if list_file and not params.get("species_list"):
+                print("Species list: the country pack's", flush=True)
+            elif not list_file:
+                print("TIP: give a species list (--set species_list=...): without one, species from anywhere in the "
+                      "world can be named.", flush=True)
+        if list_file and M["species"] is not None:
+            slist = SpeciesList(list_file)
             with_unlikely = keep_unlikely(params)
             label_names = [norm(lab) for lab in M["species_labels"]]
             how = ("reweighted: " + "/".join(f"{w:g}" for w in weights) + " for expected that month / on the list"
@@ -325,6 +408,7 @@ class Images(Pipeline):
         want_outlines, ppm = bool(params.get("save_outlines")), params.get("pixels_per_mm")
         species_cols = ([f"regional_species_rank_{i + 1}_name" for i in range(top_n)]
                         + [f"regional_species_rank_{i + 1}_confidence" for i in range(top_n)])
+        report_cols = HY.columns if HY is not None else []
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         fixed = {"bucket_name": chunk.get("bucket_code", ""), "deployment_name": params.get("deployment_name") or "",
                  "deployment_id": chunk.get("deployment_id", ""), "latitude": params.get("lat"),
@@ -447,20 +531,30 @@ class Images(Pipeline):
                         want = [j for j in range(len(batch)) if kept[s + j]["class_name"] == "moth"
                                 or "Lepidoptera" in kept[s + j]["order_name"]]
                         if want:
-                            probs, emb = nets.species_scores(M["species"], batch[want])
+                            probs, emb, fp = M["species"].scores([pil_crops[s + j] for j in want], fingerprints=want_fp)
                             for w_i, j in enumerate(want):
                                 labels = M["species_labels"]
-                                top = rank_by_vector(labels, probs[w_i], list_vec(dt.month if dt else None),
-                                                     action, top_n)
+                                vec = list_vec(dt.month if dt else None)
+                                top = rank_by_vector(labels, probs[w_i], vec, action, top_n)
                                 top += [(None, None)] * (top_n - len(top))
                                 kept[s + j]["_species"] = [n for n, _ in top] + [v for _, v in top]
                                 kept[s + j]["_embedding"] = emb[w_i]
+                                if fp is not None:
+                                    kept[s + j]["_fp"] = fp[w_i]
+                                if hier:          # the guesses after the list, for the ladder and the bank
+                                    kept[s + j]["_after"] = rank_by_vector(labels, probs[w_i], vec, action, 50)
+                            bk = HY.bank(fp) if HY is not None else None
+                            if bk is not None:
+                                for w_i, j in enumerate(want):
+                                    kept[s + j]["_bank"] = (bk[0][w_i], float(bk[1][w_i]), bool(bk[2][w_i]),
+                                                            float(bk[3][w_i]))
                                 if n_keep:
                                     own = np.argsort(-probs[w_i], kind="stable")[:n_keep]
                                     kept[s + j]["_guesses"] = [(labels[g], float(probs[w_i][g])) for g in own]
                 for c, pc in zip(kept, pil_crops):
                     names = c.pop("filters")
                     own_guesses = c.pop("_guesses", None)
+                    after, fp_one, bank_one = c.pop("_after", None), c.pop("_fp", None), c.pop("_bank", None)
                     sp = c.pop("_species", [None] * top_n * 2)     # not a moth: no species guesses
                     c.update(dict(zip(species_cols, sp)))
                     if slist is not None:
@@ -472,6 +566,24 @@ class Images(Pipeline):
                         counts["n_boxes_removed_by_filters"] += 1
                         continue
                     c["filters"] = ";".join(names + n_o + n_s)
+                    if report_cols:
+                        c.update(dict.fromkeys(report_cols))
+                        if after:
+                            votes, nearest, flagged, nscore = bank_one or ({}, None, False, None)
+                            *rep, used = HY.crop(dict(after), votes, flagged)
+                            c.update(dict(zip(SP.REPORT_COLUMNS, rep)))
+                            ck = {"image_path": key, "crop_status": c["crop_status"]}
+                            if HY.pack is not None:
+                                c["possible_new_species"] = flagged
+                                bank_rows.extend({**ck, "label": lab, "share": v, "nearest_similarity": nearest,
+                                                  "new_species_score": nscore, "possible_new_species": flagged}
+                                                 for lab, v in (votes or {"": 0.0}).items())
+                            after_rows.extend({**ck, "rank": r + 1, "species": g, "score": v}
+                                              for r, (g, v) in enumerate(after))
+                            used_rows.extend({**ck, "species": g, "score": v} for g, v in used.items())
+                    if fp_one is not None:
+                        fp_keys.append((key, c["crop_status"]))
+                        fps.append(fp_one)
                     if own_guesses:
                         guesses.extend({"image_path": key, "crop_status": c["crop_status"], "rank": r + 1,
                                         "species": g, "score": v} for r, (g, v) in enumerate(own_guesses))
@@ -505,7 +617,7 @@ class Images(Pipeline):
                  "deployment_id", "latitude", "longitude", "analysis_datetime", "recording_session", "image_bluriness",
                  "crop_status", "crop_bluriness", "crop_area", "cropped_image_path", "box_score", "box_label",
                  "x_min", "y_min", "x_max", "y_max", "class_name", "class_confidence", "order_name",
-                 "order_confidence", "order_score", "order_sure"] + species_cols + tracking.MATCH_COLUMNS
+                 "order_confidence", "order_score", "order_sure"] + species_cols + report_cols + tracking.MATCH_COLUMNS
                 + ["filters", "n_boxes_detected", "n_boxes_masked", "n_boxes_ring_light", "n_boxes_removed_by_filters",
                    "n_boxes_over_cap", "photo_repaired"] + (["masked_as"] if ring_flag else [])
                 + (["outline_area_px", "outline_length_px", "outline_width_px"]
@@ -516,9 +628,14 @@ class Images(Pipeline):
                 "detector_settings": {k: params.get(k) for k in ("detector_score_threshold", "detector_min_size",
                                                                   "enhance_contrast", "detector_precision")},
                 "order_input": params.get("order_input"),
-                "species_list": params.get("species_list") or None,
-                "species_list_action": action if params.get("species_list") else None,
-                "species_list_weights": list(weights) if params.get("species_list") and action == "reweight" else None,
+                "species_list": str(list_file) if list_file else None,
+                "species_list_action": action if list_file else None,
+                "species_list_weights": list(weights) if list_file and action == "reweight" else None,
+                **({"species_approach": "hierarchical", "report_score": HY.cut,
+                    "look_alikes": bool(HY.rules.members),
+                    "country_pack": ({"name": HY.pack.name, "folder": str(HY.pack.folder), "made": HY.pack.meta.get("made"),
+                                      "photos": HY.pack.meta.get("photos")} if HY.pack is not None else None)}
+                   if HY is not None else {}),
                 "mask": getattr(mask, "path", None), "n_filters": len(rules), "notice": NOTICE,
                 "ring_light": params.get("ring_light") or None}
         if guesses:
@@ -528,6 +645,20 @@ class Images(Pipeline):
             g["rank"] = g["rank"].astype("int16")
             g["score"] = g["score"].astype("float32")
             g.to_parquet(gdir / "species_guesses.parquet", index=False)
+        if after_rows:
+            gdir = workdir / "keep"
+            gdir.mkdir(parents=True, exist_ok=True)
+            a = pd.DataFrame(after_rows)
+            a["rank"] = a["rank"].astype("int16")
+            a["score"] = a["score"].astype("float32")
+            a.to_parquet(gdir / "species_scores.parquet", index=False)
+            u = pd.DataFrame(used_rows)
+            u["score"] = u["score"].astype("float32")
+            u.to_parquet(gdir / "report_votes.parquet", index=False)
+            if bank_rows:
+                pd.DataFrame(bank_rows).to_parquet(gdir / "bank_votes.parquet", index=False)
+        if fps:
+            SP.write_fingerprints(workdir / "keep" / "fingerprints.npz", fp_keys, fps, M["species"].name)
         if rings:
             keep = workdir / "keep" / "ring_light"
             keep.mkdir(parents=True, exist_ok=True)
@@ -546,26 +677,31 @@ class Images(Pipeline):
 
     # ---------------------------------------------------------------- after combining: tracks
     def after_combine(self, ddir, deployment, detections, files, params):
-        from .tracking import NO_DETECTION, build_tracks
-        rows = detections.copy()
-        if len(files) and "status" in files:
-            empty = files[files["status"] == "no_detections"].copy()
-            if len(empty):
-                empty = empty.rename(columns={"source_key": "image_path"})
-                empty["crop_status"] = NO_DETECTION
-                keep = [c for c in empty.columns if c in rows.columns or c in ("image_path", "crop_status")]
-                rows = pd.concat([rows, empty[keep]], ignore_index=True)
+        from .tracking import NO_DETECTION, with_empty_photos
+        rows = with_empty_photos(detections, files)
         if not len(rows):
             return {}
-        ready, tracks = build_tracks(rows, float(params.get("track_cost_threshold", 1.0)))
+        ready, tracks = make_tracks(rows, params, Path(ddir), deployment)
+        how = ready.attrs.get("tracking") or {"method": "simple",
+                                             "track_cost_threshold": float(params.get("track_cost_threshold", 1.0))}
         from . import relist, tracking
+        from . import species as SP
         ready, tracks = tracking.add_sure(ready, tracks, params.get("species_sure_score"))
         relist.join_guesses(Path(ddir), deployment)
+        if SP.approach(params) == "hierarchical" and "report_name" in ready:
+            relist.join_parts(Path(ddir), deployment, "species_scores.parquet")
+            relist.join_parts(Path(ddir), deployment, "bank_votes.parquet", unique=False)
+            used = relist.join_parts(Path(ddir), deployment, "report_votes.parquet", unique=False)
+            relist.join_fingerprints(Path(ddir), deployment)
+            if used is not None:
+                H = SP.Hierarchy.for_run(params)
+                ready, tracks = SP.add_track_reports(ready, tracks, pd.read_parquet(used), H.tree, H.cut, H.rules)
         ready.to_parquet(ddir / f"{deployment}_analysis_ready.parquet", index=False)
         tracks.to_parquet(ddir / f"{deployment}_tracks.parquet", index=False)
         n_crops = int((ready["crop_status"] != NO_DETECTION).sum())
         from . import ringlight
         return {"n_crops": n_crops, "n_tracks": int(len(tracks)),
                 "n_single_image_tracks": int(tracks["is_single_image_track"].sum()) if len(tracks) else 0,
+                "tracking": how,
                 "outputs": [f"{deployment}_analysis_ready.parquet", f"{deployment}_tracks.parquet"],
                 **ringlight.after_combine(Path(ddir), deployment), "notice": NOTICE}

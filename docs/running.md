@@ -17,8 +17,8 @@ cehbio run <pipeline> --folder <your data> --project <project> --deployment <dep
 The files are split into **parts** (also called chunks) of about 100 files each.
 
 - **On a laptop,** the parts run one after another. A line after each part says how far the run has got and how long is left.
-- **On a cluster with Slurm,** such as JASMIN, `cehbio run` sends the parts to the cluster, up to 25 at a time. When the last part finishes, a small extra job joins the results together, so you don't have to remember to.
-- **GPU or CPU:** each part goes where its model runs fastest. **Images, bats (BatDetect2) and birds with Perch go to a GPU** (on JASMIN, ORCHID); **BirdNET can't use a GPU**, so its parts get several CPUs instead (8 on JASMIN, through the `high` queue). The run says which (`Cluster jobs: GPU, ...`). `--cpu` or `--gpu` overrides it. Machines without GPUs, such as Polar, run everything on CPUs.
+- **On a cluster with Slurm,** `cehbio run` sends the parts to the cluster, up to 25 at a time. When the last part finishes, a small extra job joins the results together, so you don't have to remember to.
+- **GPU or CPU:** each part goes where its model runs fastest. **Images, bats (BatDetect2) and birds with Perch go to a GPU** (the cluster's GPU queue, `slurm.gpu` below); **BirdNET can't use a GPU**, so its parts get several CPUs instead (`slurm.multi_cpu`). The run says which (`Cluster jobs: GPU, ...`). `--cpu` or `--gpu` overrides it. Clusters without GPUs run everything on CPUs.
 - `--here` runs on the machine you're on, even if a cluster is available.
 - `--dry-run` shows the job script without sending it.
 
@@ -103,11 +103,19 @@ To use another folder, create `~/.config/ceh-biomonitoring/settings.yml`:
 
 ```yaml
 outputs_root: /path/with/plenty/of/space/ceh-biomonitoring-results
-slurm:                              # on JASMIN or another cluster
+slurm:                              # on a cluster with Slurm
+  enabled: true
   account: <your Slurm account>
+  partition: <the CPU queue>
+  cpus: 1
+  multi_cpu: {cpus: 8}              # for BirdNET (several CPUs per job)
+  gpu:                              # if the cluster has GPUs: images, bats and Perch go there
+    partition: <the GPU queue>
+    gres: "gpu:1"
+    # exclude: node12               # nodes to keep GPU jobs off, e.g. one whose GPU fails
 ```
 
-On JASMIN, put `outputs_root` in your group workspace. The default there, scratch, is cleared after a while. `cehbio check` shows your settings and warns about anything missing.
+On a cluster, put `outputs_root` somewhere with plenty of space that isn't cleared (scratch often is). `cehbio check` shows your settings and warns about anything missing. An organisation can ship all of this for its own cluster in a plug-in, found automatically there.
 
 ### Results from before November 2026
 
@@ -128,7 +136,7 @@ Each pipeline has sensible defaults. You can change them with `--set name=value`
 
 ## Data in an object store (optional)
 
-If your data is in an S3-compatible object store, such as JASMIN's, you can process it without downloading it yourself. Use `--bucket <bucket>` instead of `--folder`. The toolkit expects the files under `<deployment>/<data type>/` in the bucket.
+If your data is in an S3-compatible object store, you can process it without downloading it yourself. Use `--bucket <bucket>` instead of `--folder`. The toolkit expects the files under `<deployment>/<data type>/` in the bucket.
 
 Save your key in `~/.config/ceh-biomonitoring/credentials.json`:
 

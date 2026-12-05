@@ -20,7 +20,9 @@
   order = paste("Insect order: Bjerge, K. et al. (2025). Towards edge processing of images from insect camera traps.",
                 "Remote Sensing in Ecology and Conservation. doi:10.1002/rse2.70007"),
   "moth-species" = paste("Moth species models: The Alan Turing Institute and UKCEH, for the AMBER project.",
-                         "Non-commercial use only."))
+                         "Non-commercial use only."),
+  mambo = paste("MAMBO v3 moth species model: Svenning, A. et al., Aarhus University (MAMBO project),",
+                "https://huggingface.co/asgersvenning/MAMBO-v3. Non-commercial use only."))
 
 .HOW <- c(
   images = paste("A camera photographed the light trap's sheet through the night. A computer model found every insect",
@@ -93,6 +95,8 @@
   text <- paste(tolower(paste(names, collapse = " ")), pipeline)
   picked <- .CITATIONS[vapply(names(.CITATIONS), function(k) grepl(k, text, fixed = TRUE), TRUE)]
   if (pipeline == "images") picked <- c(picked, .CITATIONS[c("flat", "moth-vs", "order", "moth-species")])
+  # the worldwide model was used, not the AMBER country models
+  if (grepl("mambo", text, fixed = TRUE)) picked <- picked[picked != .CITATIONS[["moth-species"]]]
   unname(unique(picked))
 }
 

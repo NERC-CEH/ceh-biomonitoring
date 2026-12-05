@@ -1,5 +1,5 @@
 # Installing everything from R, with nothing else to fetch by hand: no Miniforge, no conda, no admin
-# rights. uv (https://docs.astral.sh/uv, a single small program) fetches its own Python 3.11 and installs
+# rights. uv (https://docs.astral.sh/uv, a single small program) fetches its own Python 3.14 and installs
 # the toolkit into an environment in the toolkit's folder; Quarto (for Word and PDF reports) is
 # downloaded there too. The same environment serves the `cehbio` command, so R and Python users share it.
 
@@ -57,7 +57,9 @@ cehbio_home <- function() {
   v <- c(UV_PYTHON_INSTALL_DIR = file.path(home, "python"), UV_NO_MODIFY_PATH = "1", UV_PYTHON_PREFERENCE = "only-managed",
          UV_LINK_MODE = "copy")
   if (.win()) v <- c(v, UV_NATIVE_TLS = "1")          # use Windows' own certificates (works behind UKCEH's network)
-  if (!.win() && dir.exists("/gws")) {                  # JASMIN: /tmp is too small for PyTorch and TensorFlow
+  free_mb <- if (.win()) NA else suppressWarnings(as.numeric(tryCatch(
+    system("df -Pm /tmp 2>/dev/null | awk 'NR==2 {print $4}'", intern = TRUE), error = function(e) NA)[1]))
+  if (!.win() && dir.exists("/var/tmp") && !is.na(free_mb) && free_mb < 4096) {   # little space in /tmp (shared servers)
     tmp <- file.path("/var/tmp", Sys.getenv("USER"), "cehbio-install")
     dir.create(tmp, recursive = TRUE, showWarnings = FALSE)
     v <- c(v, TMPDIR = tmp)
@@ -155,11 +157,14 @@ cehbio_quarto <- function(install = TRUE) {
   }
 }
 
+# the Python the toolkit runs on (the installers install.sh and install.ps1 name the same version)
+.python_version <- "3.14"
+
 #' Install the toolkit, once
 #'
 #' Everything is fetched for you: no Miniforge, conda or admin rights needed. The pipelines (the models)
-#' get their own Python 3.11 environment in `cehbio_home()` (via uv), shared with the `cehbio` terminal
-#' command. Reports are made in R, and get Quarto and the R packages they use. Run it again with other pipelines to add them.
+#' get their own Python 3.14 environment in `cehbio_home()` (via uv), shared with the `cehbio` terminal
+#' command. An environment made on an older Python is rebuilt once, with the same pipelines. Reports are made in R, and get Quarto and the R packages they use. Run it again with other pipelines to add them.
 #'
 #' @param pipelines any of "birds", "bats", "images", "validation", "reports", "videos", or "all".
 #'   "videos" (`cehbio_video()`, `cehbio_soundscape()`) needs no Python either.
@@ -183,17 +188,38 @@ cehbio_install <- function(pipelines = "reports",
     uv <- cehbio_uv()
     env <- file.path(cehbio_home(), "env")
     py <- file.path(env, if (.win()) "Scripts/python.exe" else "bin/python")
+    old <- NULL
     .with_env(.uv_env(), {
+      # an environment on an older Python is rebuilt once, with the same pipelines (models are kept: they
+      # are in ~/.cache); the old one is set aside until the new one works
+      if (file.exists(py) && system2(py, c("-c", shQuote(sprintf(
+            "import sys; sys.exit(sys.version_info < tuple(map(int, '%s'.split('.'))))", .python_version)))) != 0) {
+        had <- suppressWarnings(system2(py, c("-c", shQuote(paste0(
+          "import importlib.util as u; print(','.join(n for n, m in [('birds','tensorflow'),('bats','batdetect2'),",
+          "('images','flat_bug'),('validation','sklearn'),('videos','av')] if u.find_spec(m)))"))), stdout = TRUE))
+        had <- strsplit(paste(had, collapse = ""), ",", fixed = TRUE)[[1]]
+        message("Your toolkit runs on an older Python: rebuilding it on Python ", .python_version,
+                ", with the pipelines you have (", if (length(had)) paste(had, collapse = ", ") else "core only", ").")
+        python <- union(python, had)
+        old <- file.path(cehbio_home(), "env-old")
+        unlink(old, recursive = TRUE)
+        if (!file.rename(env, old))
+          stop("Couldn't set the old environment aside (", env, "): close any other program using cehbio, ",
+               "restart R, then run cehbio_install() again.", call. = FALSE)
+      }
       if (!file.exists(py)) {
         message("Making the toolkit's Python environment (once) ...")
-        if (system2(uv, c("venv", "--seed", "--python", "3.11", shQuote(env))) != 0 || !file.exists(py))
+        if (system2(uv, c("venv", "--seed", "--python", .python_version, shQuote(env))) != 0 || !file.exists(py))
           stop("The Python environment wasn't made: see the messages above.", call. = FALSE)
       }
       message("Installing: ", paste(python, collapse = ", "), " (the first time takes a while: the models' packages are large)")
       spec <- sprintf("ceh-biomonitoring[%s] @ %s", paste(python, collapse = ","), source)
       if (system2(uv, c("pip", "install", "--python", shQuote(py), "--upgrade", shQuote(spec))) != 0)
         stop("The install didn't finish: see the messages above, then run cehbio_install() again.", call. = FALSE)
+      # the headless OpenCV, not the desktop one (which needs screen libraries cluster nodes lack)
+      system2(py, c("-c", shQuote("from ceh_biomonitoring.update import keep_opencv_headless; keep_opencv_headless()")))
     })
+    if (!is.null(old)) unlink(old, recursive = TRUE)        # the new environment works: the old one can go
     if (command) .shim(py)
   }
   {                                            # what reports from R need

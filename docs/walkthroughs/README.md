@@ -22,7 +22,7 @@ Every walkthrough follows the same steps:
 
 ## Before you start
 
-- **A computer:** Windows, Mac or Linux. No admin rights, Python, conda or coding needed. A laptop is fine for a few nights of recordings or photos; for a whole season, a computer with a GPU (moths) or a cluster such as JASMIN is much faster (see [Running and results](../running.md)).
+- **A computer:** Windows, Mac or Linux. No admin rights, Python, conda or coding needed. A laptop is fine for a few nights of recordings or photos; for a whole season, a computer with a GPU (moths) or a cluster is much faster (see [Running and results](../running.md)).
 - **Space:** about 2 GB for the toolkit with one pipeline, up to about 8 GB with all of them, plus your results.
 - **A terminal:** on Windows, **Windows PowerShell** from the Start menu; on a Mac, **Terminal**. You type each command and press Enter. Lines starting with `#` are notes: you don't type them.
 

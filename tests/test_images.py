@@ -45,8 +45,11 @@ def test_region_picks_species_model():
     for name, m in ml["models"].items():                       # every file is pinned by a checksum
         for f in m["files"].values():
             assert len(f["sha256"]) == 64 and f["bytes"] > 0, name
-        if m["stage"] == "species":
+        if m["stage"] == "species" and m.get("kind") != "mambo":
             assert set(m["files"]) == {"weights", "labels"} and m["files"]["weights"]["asset"].startswith(name)
+    assert "global" not in {species_model_for(r) for r in ("uk", "anguilla")}   # the global model is never a region's
+    with pytest.raises(SystemExit):
+        species_model_for("global")
 
 
 def test_costs_match_amber_inferences():
@@ -205,8 +208,8 @@ def test_newest_model_is_the_default():
                      "a-v9": {"stage": "species", "region": "x", "released": "2025-01-01"}}}
     assert species_model_for("x", ml) == "a-v10"                 # by release date, not by name
     for m in model_list()["models"].values():
-        if m["stage"] == "species":
-            assert m["licence"].startswith("CC BY-NC 4.0")
+        if m["stage"] == "species":                              # all non-commercial (MAMBO also share-alike)
+            assert m["licence"].startswith("CC BY-NC 4.0" if m.get("kind") != "mambo" else "CC BY-NC-SA 4.0")
 
 
 def test_outline_measurements():

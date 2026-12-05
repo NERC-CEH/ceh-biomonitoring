@@ -1,15 +1,15 @@
 """Settings: built-in defaults < machine profile < plug-in profile < your own settings file < command line.
 
-The machine profile (e.g. jasmin or local) is picked automatically from where you are running,
+The machine profile (local, or one a plug-in adds for a cluster) is picked automatically from where you are running,
 or set it yourself with the CEHBIO_PROFILE environment variable or --profile.
 Plug-ins (e.g. an organisation's internal package) can add machine profiles or fill in their own
 values for existing ones, through the entry-point group "ceh_biomonitoring.profiles".
 
 Your own settings live in ~/.config/ceh-biomonitoring/settings.yml (optional). Example:
 
-    outputs_root: /gws/<your-group-workspace>/<you>/ceh-biomonitoring-results
+    outputs_root: /path/with/plenty/of/space/ceh-biomonitoring-results
     slurm:
-      account: <your-jasmin-slurm-account>
+      account: <your Slurm account>
 """
 from __future__ import annotations
 

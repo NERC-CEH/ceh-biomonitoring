@@ -88,6 +88,23 @@ models:
                sha256: 4bcceca7ecbb1fcfa192be6cc285a857ed0de4497db1855d5b7a3287f9fa77fe,
                url: "https://raw.githubusercontent.com/kimbjerge/MCC24-trap/main/model_order_100524/thresholdsTestTrain.csv"}
 
+  # ------------------------------------------------------------------ species: one global model
+  # Used with --set species_approach=hierarchical (see docs/images.md). Not the default: the country models below
+  # are. Downloaded by its own package from Hugging Face (the newest release; `cehbio update` fetches it), so it
+  # has no files here; each run records the exact release it used. Names come from data/mambo-v3-taxa.csv.gz
+  # (GBIF Backbone Taxonomy, CC BY 4.0; rebuild with tools/build_mambo_taxa.py when MAMBO's species change).
+  moth-species-global-mambo-v3:
+    stage: species
+    region: global
+    kind: mambo
+    title: Moths and butterflies worldwide (12,632 species), MAMBO v3 "Nemo"
+    by: Asger Svenning et al., Aarhus University (MAMBO project)
+    released: 2026-09-11
+    source: {huggingface: asgersvenning/MAMBO-v3, code: "https://github.com/asgersvenning/mini_trainer"}
+    licence: CC BY-NC-SA 4.0 (non-commercial, share-alike); code MIT
+    extra_views: rotation30_pad25_3     # with species_extra_views on (the default): 3 views per crop
+    files: {}
+
   # ------------------------------------------------------------------ species (one per region)
   # Trained by The Alan Turing Institute and UKCEH for AMBER (publicly funded). Licence: CC BY-NC 4.0, research and
   # other non-commercial use only.

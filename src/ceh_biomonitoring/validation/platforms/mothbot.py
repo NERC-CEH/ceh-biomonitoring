@@ -454,7 +454,7 @@ def build(rows: pd.DataFrame, pkg: Path, dataset_id: str, title: str, settings, 
 
 def check(pkg: Path, tmp_root: Path | None = None) -> list[str]:
     """What's wrong with a package folder or .zip (empty list = it should open in Mothbot).
-    A .zip is unpacked into tmp_root (the settings' tmp_root; JASMIN's /tmp is too small for big packages)."""
+    A .zip is unpacked into tmp_root (the settings' tmp_root; /tmp on shared servers can be too small for big packages)."""
     pkg = Path(pkg)
     if pkg.suffix == ".zip":
         import tempfile

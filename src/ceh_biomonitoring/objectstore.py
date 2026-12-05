@@ -81,7 +81,7 @@ def check_access(settings: Settings, bucket: str | None = None) -> tuple[bool, s
         return False, str(e)
     except ClientError as e:
         code = e.response.get("Error", {}).get("Code", "?")
-        hint = " Your key may have expired: make a new one at https://s3-portal.jasmin.ac.uk" if code in ("AccessDenied", "InvalidAccessKeyId", "SignatureDoesNotMatch", "403") else ""
+        hint = " Your key may have expired: make a new one with whoever runs your object store" if code in ("AccessDenied", "InvalidAccessKeyId", "SignatureDoesNotMatch", "403") else ""
         return False, f"object store refused the request ({code}).{hint}"
     except EndpointConnectionError as e:
         return False, f"cannot reach the object store: {e}"

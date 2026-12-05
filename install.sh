@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install (or update) the toolkit with the pipelines you want. Nothing else to install first: no
 # Miniforge or conda, no admin rights. It gets uv (a small program that fetches Python and packages),
-# which gets Python 3.11, and puts everything in one folder ($CEHBIO_HOME, default
+# which gets Python 3.14, and puts everything in one folder ($CEHBIO_HOME, default
 # ~/.local/share/ceh-biomonitoring). Then the `cehbio` command works in any new terminal.
 #
 #   ./install.sh bats             just the bat pipeline
@@ -9,7 +9,7 @@
 #   ./install.sh videos           videos of nights and soundscapes (add to any of the above)
 #   ./install.sh all              everything
 #   ./install.sh moths            the same as images (light-trap photos)
-#   ./install.sh birds gpu        birds, with TensorFlow that can use a GPU (Linux; added for you on JASMIN)
+#   ./install.sh birds gpu        birds, with TensorFlow that can use a GPU (Linux, e.g. a GPU cluster)
 #   ./install.sh                  just the core and reports (add pipelines later the same way)
 #   ./install.sh --conda bats     the old way, into a conda environment called ceh-biomonitoring
 #
@@ -31,14 +31,10 @@ for p in "$@"; do
 done
 set -- "${WANT[@]+"${WANT[@]}"}"
 EXTRAS="$(IFS=,; echo "reports${*:+,$*}")"
-# On JASMIN, birds jobs with Perch go to the ORCHID GPUs: TensorFlow needs its GPU build for that.
-if [[ ( -d /gws || "$(hostname -f 2>/dev/null)" == *jasmin* ) && ",$EXTRAS," =~ ,(birds|all), && ",$EXTRAS," != *,gpu,* ]]; then
-  EXTRAS="$EXTRAS,gpu"
-fi
-
-# JASMIN sci servers only allow 512 MB in /tmp, which is too small for PyTorch/TensorFlow,
-# and network scratch breaks clean-up. The local /var/tmp disk works.
-if [[ -d /var/tmp && ( -d /gws || "$(hostname -f 2>/dev/null)" == *jasmin* ) ]]; then
+# Some shared servers allow only a little space in /tmp (e.g. 512 MB), too small for PyTorch/TensorFlow.
+# Then the local /var/tmp disk is used.
+TMP_FREE_MB="$(df -Pm /tmp 2>/dev/null | awk 'NR==2 {print $4}')"
+if [[ -d /var/tmp && -n "$TMP_FREE_MB" && "$TMP_FREE_MB" -lt 4096 ]]; then
   export TMPDIR="/var/tmp/${USER}/cehbio-install"
   mkdir -p "$TMPDIR"
   trap 'rm -rf "$TMPDIR"' EXIT
@@ -62,7 +58,7 @@ fi
 
 CEHBIO_HOME="${CEHBIO_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/ceh-biomonitoring}"
 mkdir -p "$CEHBIO_HOME/uv"
-# uv's download cache goes in the toolkit's own folder too, not the home folder (small quotas, e.g. JASMIN)
+# uv's download cache goes in the toolkit's own folder too, not the home folder (small quotas on clusters)
 export UV_CACHE_DIR="${UV_CACHE_DIR:-$CEHBIO_HOME/uv-cache}"
 export UV_PYTHON_INSTALL_DIR="$CEHBIO_HOME/python" UV_NO_MODIFY_PATH=1 UV_PYTHON_PREFERENCE=only-managed UV_LINK_MODE=copy
 
@@ -84,11 +80,22 @@ if [[ ! -x "$UV" ]]; then
   fi
 fi
 
+PYTHON_VERSION=3.14                    # the Python the toolkit runs on (one place: change it here)
 ENV="$CEHBIO_HOME/env"
 PY="$ENV/bin/python"
+OLD=""
+# An environment on an older Python is rebuilt once, with the same pipelines (the models are kept: they
+# are in ~/.cache). The old one is set aside until the new one works.
+if [[ -x "$PY" ]] && ! "$PY" -c "import sys; sys.exit(sys.version_info < tuple(map(int, '$PYTHON_VERSION'.split('.'))))" 2>/dev/null; then
+  HAD="$("$PY" -c "import importlib.util as u; print(','.join(n for n, m in [('birds','tensorflow'),('bats','batdetect2'),('images','flat_bug'),('validation','sklearn'),('videos','av')] if u.find_spec(m)))" 2>/dev/null || true)"
+  echo "Your toolkit runs on an older Python: rebuilding it on Python $PYTHON_VERSION, with the pipelines you have (${HAD:-core only})."
+  [[ -n "$HAD" ]] && EXTRAS="$EXTRAS,$HAD"
+  OLD="$CEHBIO_HOME/env-old"
+  rm -rf "$OLD"; mv "$ENV" "$OLD"
+fi
 if [[ ! -x "$PY" ]]; then
   echo "Making the toolkit's Python environment (once) ..."
-  "$UV" venv --seed --python 3.11 "$ENV"
+  "$UV" venv --seed --python "$PYTHON_VERSION" "$ENV"
 fi
 # the partner pack's upload tool (a .whl beside this script), else this copy of the repository
 WHEEL="$(ls "$HERE"/ceh_biomonitoring-*.whl 2>/dev/null | tail -1 || true)"
@@ -98,9 +105,11 @@ if [[ -n "$WHEEL" ]]; then
 else
   echo "Installing: $EXTRAS (the first time takes a while: the models' packages are large)"
   "$UV" pip install --python "$PY" --upgrade -e "$HERE[$EXTRAS]"
+  "$PY" -c "from ceh_biomonitoring.update import keep_opencv_headless; keep_opencv_headless()"
   "$PY" -m ceh_biomonitoring.reporting.getquarto >/dev/null || echo "(Quarto, for Word and PDF reports, will be fetched when first needed)"
 fi
 
+[[ -n "$OLD" ]] && rm -rf "$OLD"      # the new environment works: the old one can go
 # the downloads aren't needed once installed (with GPU support they're over 10 GB): empty the cache
 [[ -x "$UV" ]] && "$UV" cache clean --quiet 2>/dev/null || true
 

@@ -31,7 +31,7 @@ You should see something like this (your own folder, and `installed` next to bat
 Machine profile : local
 Results folder  : C:\Users\you\ceh-biomonitoring-results
 Cluster (Slurm) : no: runs on this computer
-Object store    : not set up (only needed if your data are in an object store such as JASMIN's)
+Object store    : not set up (only needed if your data are in an S3 object store)
 Pipeline bats   : installed
 ```
 
@@ -94,7 +94,7 @@ Useful settings (add each as `--set name=value`):
 | `species_list_action` | `flag` | `remove` drops calls of unlisted species instead of flagging them |
 | `species_list_unlikely` | `flag` | `remove` also drops species the list marks unlikely that month |
 
-**Follow it:** `cehbio status` (or `cehbio status --watch`). If a run stops, run the same command again: finished parts are kept. On a cluster with Slurm, such as JASMIN, the same command sends the work to the cluster ([Running and results](../running.md)).
+**Follow it:** `cehbio status` (or `cehbio status --watch`). If a run stops, run the same command again: finished parts are kept. On a cluster with Slurm, the same command sends the work to the cluster ([Running and results](../running.md)).
 
 ## 6. Look at the results
 

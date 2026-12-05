@@ -53,9 +53,11 @@ def test_profiles_and_overrides(settings, tmp_path):
     assert settings.profile == "local"
     assert settings.outputs_root == tmp_path / "out"
     assert settings.get("slurm.enabled") is False
-    jasmin = Settings.load(profile="jasmin", settings_file=tmp_path / "none.yml")
-    assert jasmin.get("slurm.partition") == "standard" and jasmin.get("slurm.gpu.partition") == "orchid"
-    assert "{user}" not in str(jasmin.outputs_root)
+    f = tmp_path / "cluster.yml"
+    f.write_text("outputs_root: /data/{user}/results" + chr(10) + "slurm: {enabled: true, gpu: {partition: gpus}}" + chr(10))
+    cluster = Settings.load(profile="local", settings_file=f)
+    assert cluster.get("slurm.enabled") is True and cluster.get("slurm.gpu.partition") == "gpus"
+    assert "{user}" not in str(cluster.outputs_root)
 
 
 def test_chunks_round_trip(tmp_path):

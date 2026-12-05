@@ -30,6 +30,8 @@ CITATIONS = [
               "Remote Sensing in Ecology and Conservation. doi:10.1002/rse2.70007"),
     ("moth-species", "Moth species models: The Alan Turing Institute and UKCEH, for the AMBER project. "
                      "Non-commercial use only."),
+    ("mambo", "MAMBO v3 moth species model: Svenning, A. et al., Aarhus University (MAMBO project), "
+              "https://huggingface.co/asgersvenning/MAMBO-v3. Non-commercial use only."),
 ]
 
 HOW = {
@@ -103,6 +105,8 @@ def citations(names: list[str], pipeline: str) -> list[str]:
     picked = [c for key, c in CITATIONS if key in text]
     if pipeline == "images":
         picked += [c for key, c in CITATIONS if key in ("flat", "moth-vs", "order", "moth-species") and c not in picked]
+    if "mambo" in text:                               # the worldwide model was used, not the AMBER country models
+        picked = [c for c in picked if c != dict(CITATIONS)["moth-species"]]
     return list(dict.fromkeys(picked))
 
 

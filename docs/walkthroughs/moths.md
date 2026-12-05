@@ -32,7 +32,7 @@ You should see something like this (your own folder, and `installed` next to ima
 Machine profile : local
 Results folder  : C:\Users\you\ceh-biomonitoring-results
 Cluster (Slurm) : no: runs on this computer
-Object store    : not set up (only needed if your data are in an object store such as JASMIN's)
+Object store    : not set up (only needed if your data are in an S3 object store)
 Pipeline images : installed
 ```
 
@@ -95,6 +95,8 @@ cehbio run images --folder E:/farm1/trap-1 --project farm1 --deployment trap-1 -
 
 When that works, **run on everything** (the same command without `--max-files 50`).
 
+**More accurate, but slower: the hierarchical approach.** Add `--set species_approach=hierarchical` to name the moths with MAMBO v3, one worldwide model, instead of the region's model. In our UK tests its top guess was right about 80% of the time with a species list, against about 30% for the UK model, and about 90% with its "extra views" (on by default; `--set species_extra_views=off` on a laptop). It also says how far each name can be trusted: `track_report_name` is the species when it is sure, otherwise the genus or family. More: [Two ways to name the species](../images.md#two-ways-to-name-the-species).
+
 What it does to each photo: finds the insects, leaves out the trap's ring light (LepiSense, found for you each night), decides moth or not, gives the insect order, suggests the moth species (top 5, from your list), and follows each insect from photo to photo as a **track**.
 
 Useful settings (add each as `--set name=value`):
@@ -107,7 +109,7 @@ Useful settings (add each as `--set name=value`):
 | `mask=masks/trap-1.png` | areas always in view to ignore, such as a cable or the trap's edge ([Masks](../images.md#masks-other-things-always-in-view)) |
 | `save_outlines=true`, `pixels_per_mm=...` | each insect's outline and size, for biomass |
 
-**Follow it:** `cehbio status` (or `cehbio status --watch`). If a run stops, run the same command again: finished parts are kept. On a cluster with Slurm, such as JASMIN, the same command sends the work to the cluster, on GPUs where there are any ([Running and results](../running.md)).
+**Follow it:** `cehbio status` (or `cehbio status --watch`). If a run stops, run the same command again: finished parts are kept. On a cluster with Slurm, the same command sends the work to the cluster, on GPUs where there are any ([Running and results](../running.md)).
 
 **Something always in view picked up as insects?** After the test run, `cehbio mask suggest` finds the places detected in photo after photo, and `cehbio mask draw` lets you draw a mask: see [Masks](../images.md#masks-other-things-always-in-view).
 
@@ -124,7 +126,7 @@ In your results folder (`cehbio check` shows where): `ceh-biomonitoring-results/
 
 Open them in R (`arrow::read_parquet()`) or Python (`pandas.read_parquet()`).
 
-**Count tracks, not crops.** A moth sitting on the sheet for an hour is in many photos but is one track. **Use `track_species`**, the species from all of a track's photos, rather than each photo's own guess: the same moth can get different names in different photos (a new pose, blur, wings half open). A low `track_species_agreement` means the model was unsure about that insect: check it, or report it at genus or family. More: [Images](../images.md#results).
+**Count tracks, not crops.** A moth sitting on the sheet for an hour is in many photos but is one track. For more accurate tracks, add `--set tracking=careful` ([Tracking: two ways](../images.md#tracking-two-ways)). **Use `track_species`**, the species from all of a track's photos, rather than each photo's own guess: the same moth can get different names in different photos (a new pose, blur, wings half open). A low `track_species_agreement` means the model was unsure about that insect: check it, or report it at genus or family. More: [Images](../images.md#results).
 
 **Species scores are often too sure of themselves.** A score of 0.9 doesn't mean 9 in 10 such insects are that species. The model is most often wrong about species it saw few photos of while learning, species that look alike, worn or blurred moths, and insects that aren't moths at all. Have a sample checked by experts (step 7) before you report species, especially rare ones or ones seen only once.
 

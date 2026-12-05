@@ -2,8 +2,36 @@
 
 ## Unreleased
 
-**Mothbot common names are now optional**
-- Common names in Mothbot species lists are off unless you ask: `--common-names auto` (your organisation's list for the country, else GBIF's), `--common-names gbif`, or your own CSV. The `validation.common_names` setting takes the same values.
+**Moths: a second, more accurate way to name the species (MAMBO v3)**
+- `--set species_approach=hierarchical` names moths with **MAMBO v3**, one model for about 12,600 moth and butterfly species worldwide (Aarhus University, CC BY-NC-SA 4.0: non-commercial). The region's own model stays the default.
+- Your species list reweights its scores (1, 0.5, 0.01), genus and family scores are summed from the species, and each insect and track gets a name only as far as it can be trusted: `report_name` / `track_report_name` is the species at a score of 0.8 or more (`report_score`), otherwise the genus, then the family, otherwise "moth". The usual species columns are still there.
+- In UK tests on about 3,000 expert-checked moth photos, its top guess was right about 80% of the time with a species list (about 30% for the UK model), and about 90% with "extra views": each crop looked at several times, slightly turned (`species_extra_views`, on by default; `off` is about 3 times faster).
+- **Country packs** (`cehbio pack build`, `cehbio pack info`, `--set country_pack=...`): expert-checked photos from a country's traps, used as a reference bank. They name species the model doesn't know (morphospecies too), flag crops unlike anything checked (`possible_new_species`) and hold each species back to the level the expert checks support, with a reason.
+- Every report says why: `report_why` / `track_report_why` give the reason in plain words, e.g. "The country pack names *X* no further than family: in the experts' photos it was named right only 51% of the time (often as *Y*)".
+- **Look-alike groups** (optional, `--set look_alikes=yes`): species a country pack's expert photos show get mixed up with each other, but rarely with anything else, are named as a group ("*A* / *B*", `report_level` = `group`) rather than dropped to the family. A group is made only when it passes the same two checks as a species. `cehbio pack info` lists them.
+- `cehbio pack build --cache file.npz` keeps the model's results, so a pack can be made again from the same labels in minutes, not hours.
+- `cehbio benchmark images labels.csv --out ...` tests the species step on crops experts have named: the top guess without and with your species list, and (hierarchical) how far each name went and how often it was right.
+- `cehbio update` downloads MAMBO v3, and `cehbio models` lists it. It runs on a GPU when there is one. Reports cite it when it was used.
+- Guide: [Two ways to name the species](docs/images.md#two-ways-to-name-the-species).
+
+**Moths: careful tracking (an option) and a way to check tracking by eye**
+- `--set tracking=careful` follows each insect more carefully: each photo's insects are matched one to one with the insects seen recently (two never join one track), an insect missed in up to 2 photos keeps its track (fewer counted twice), insects that aren't moths are tracked too, and `tracking_why` says why each insect joined a track or started a new one. A moth that flies off and lands again is never joined to its old track, as moths can look identical: it is flagged `possible_same_as` instead. Simple tracking stays the default, as before. Works with every species model.
+- `cehbio tracks redo` tracks a finished run again (either way) in seconds, without the models.
+- `cehbio tracks review` makes clips of where the two ways disagree, shown blind as A and B, with a sheet to fill in; `cehbio tracks score` says how often each was right.
+- Guide: [Tracking: two ways](docs/images.md#tracking-two-ways).
+
+**Clusters: general settings only**
+- The toolkit no longer has settings for particular clusters built in: any Slurm cluster is set up in your settings file (CPU queue, GPU queue, nodes to avoid with `slurm.gpu.exclude`), or by an organisation's plug-in. See [Running](docs/running.md).
+- The installer and `cehbio update` use /var/tmp when /tmp has little space (under 4 GB), on any machine. Add `gpu` yourself for Perch on GPUs: `./install.sh birds gpu`.
+
+**The toolkit now runs on Python 3.14 (was 3.11)**
+- The installers (`install.sh`, `install-windows.bat`, `cehbio_install()` in R) now set up Python 3.14. If your toolkit was installed on an older Python, run the installer again once: it rebuilds the toolkit on the new Python with the pipelines you already have, keeps your models and results, and removes the old version once the new one works. `cehbio update` tells you when this is needed.
+- Every pipeline (BirdNET, Perch, BatDetect2, flat-bug and the moth models) was checked on 3.14. Python 3.12 is the oldest that still works, for people who install the package themselves.
+- Downloads now trust the computer's own certificates (Windows' on laptops), so first-time model downloads work on organisation networks that check web traffic. `CEHBIO_NO_TRUSTSTORE=1` switches this off.
+- Bats on Windows: BatDetect2 is now run through the toolkit's own Python. Before, it wasn't found unless its folder was on the PATH, and managed laptops can block its .exe.
+- Images on clusters without screen libraries (e.g. CPU-only nodes): the installer and `cehbio update` now make sure the headless OpenCV is the one used. Before, flat-bug's desktop OpenCV could stop the run with "libxcb.so.1: cannot open shared object file".
+- Cluster GPU jobs can skip nodes whose GPU isn't working: `slurm: gpu: exclude: node1,node2` in your settings.
+- BirdNET-Analyzer is kept below 3.0 for now. Version 3.0 brings a new BirdNET model and a new results layout, and the birds pipeline hasn't been updated for it yet.
 
 ## 0.4.0 (4 December 2026)
 
@@ -68,7 +96,7 @@
 - The reports' "Please cite" list starts with the toolkit itself (as in CITATION.cff, with the version that made the report), then the models.
 
 **Birds and bats on GPUs**
-- On a cluster, bats (BatDetect2) and birds with Perch now go to the GPUs (on JASMIN, ORCHID), like images. Before, they ran on CPUs, one per job on JASMIN. Perch uses Google's GPU version of Perch v2 when it has a GPU and the CPU version otherwise (the same model; which one ran is recorded). BirdNET can't use a GPU (it runs on TensorFlow Lite), so its jobs get 8 CPUs on JASMIN through the `high` queue instead of 1. `--cpu` and `--gpu` still override it. A new `gpu` install option gets TensorFlow's GPU build on Linux; the installer adds it on JASMIN.
+- On a cluster, bats (BatDetect2) and birds with Perch now go to the GPUs, like images. Before, they ran on CPUs, one per job. Perch uses Google's GPU version of Perch v2 when it has a GPU and the CPU version otherwise (the same model; which one ran is recorded). BirdNET can't use a GPU (it runs on TensorFlow Lite), so its jobs get several CPUs (8) instead of 1. `--cpu` and `--gpu` still override it. A new `gpu` install option gets TensorFlow's GPU build on Linux.
 
 **Moth species: one species per track**
 - Each photo is identified on its own, so one moth photographed several times could get several names. Tracks now get one species from all their photos (`track_species`: each species' scores added up over the photos, so one odd photo is outvoted), with how sure (`track_species_score`), how many photos agree (`track_species_agreement`) and how many different names the photos had (`track_species_names`). It is in the tracks file and on every crop in the analysis-ready file; the per-photo guesses are unchanged.
@@ -79,7 +107,7 @@
 - Country names: common names such as UK, United Kingdom, USA and Vietnam now match GBIF's country list.
 
 **Models**
-- The moth species models (weights and label files) are now published in this repository's `models-2026.11` release, copied unchanged from the AMBER project and checked against the same checksums, so moth species identification and `cehbio models` work anywhere, not only on JASMIN. Before, they pointed at a release that had never been published.
+- The moth species models (weights and label files) are now published in this repository's `models-2026.11` release, copied unchanged from the AMBER project and checked against the same checksums, so moth species identification and `cehbio models` work anywhere, not only on UKCEH's own computers. Before, they pointed at a release that had never been published.
 
 **Uploading**
 - A saved upload login the service refuses (such as the old shared login) now says where it was saved (the credentials file, or the environment variables) and lets you type your own instead, rather than ending with an error trace. The same in `cehbio uploaded`, `cehbio deployments` and the R package.
@@ -89,7 +117,7 @@
 - `cehbio update` also installs the dependencies an organisation's plug-in needs (not only the plug-in itself).
 - Plug-in commands can replace a built-in command of the same name.
 
-**Fixes found testing on JASMIN**
+**Fixes found testing on a cluster**
 - `install.sh` is executable again, so `./install.sh` works on Linux and Mac (it had lost the flag).
 - R: `cehbio_python()` gave the base Python instead of the toolkit's environment on Linux and Mac (it followed the environment's link), so R functions that run the Python toolkit failed there.
 
@@ -117,7 +145,7 @@
 - The R package makes the report tables itself, by the same rules (`tests/test_r_matches_python.py` checks they're identical, on every push). Sorting ties now break the same way in both.
 
 **Installing**
-- Nothing to install first: `install.sh` (Mac, Linux, JASMIN), `install-windows.bat` (double-click) and `cehbio_install()` in R get uv, which gets Python 3.11, and put everything in one folder (`CEHBIO_HOME`). The `cehbio` command works in any new terminal, with no `conda activate`. Reports are always included. `./install.sh --conda` keeps the old way.
+- Nothing to install first: `install.sh` (Mac, Linux, clusters), `install-windows.bat` (double-click) and `cehbio_install()` in R get uv, which gets Python 3.11, and put everything in one folder (`CEHBIO_HOME`). The `cehbio` command works in any new terminal, with no `conda activate`. Reports are always included. `./install.sh --conda` keeps the old way.
 
 ## 0.3.0 (19 November 2026)
 

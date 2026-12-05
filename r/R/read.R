@@ -9,7 +9,7 @@ results_folder <- function() {
   given <- c(getOption("cehbio.results", ""), Sys.getenv("CEHBIO_RESULTS"), .setting("outputs_root", ""))
   given <- given[nzchar(given)]
   if (length(given)) return(normalizePath(given[1], winslash = "/", mustWork = FALSE))
-  py <- cehbio_python()                                   # e.g. a team profile on JASMIN
+  py <- cehbio_python()                                   # e.g. a team profile on a cluster
   if (!is.null(py)) {
     out <- suppressWarnings(system2(py, c("-c", shQuote(
       "from ceh_biomonitoring.settings import Settings; print(Settings.load().outputs_root)")),

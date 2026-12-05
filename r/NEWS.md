@@ -1,3 +1,8 @@
+# cehbio (development version)
+
+- `cehbio_install()` sets up Python 3.14 (was 3.11). A toolkit installed on an older Python is rebuilt once,
+  with the same pipelines; models and results are kept.
+
 # cehbio 0.4.0
 
 - `cehbio_update()`: updates the toolkit and this package. `library(cehbio)` says when a newer version is out

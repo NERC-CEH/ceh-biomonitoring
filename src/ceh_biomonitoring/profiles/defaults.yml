@@ -1,4 +1,4 @@
-# Built-in defaults. Machine profiles (e.g. jasmin.yml, local.yml), plug-in profiles and your
+# Built-in defaults. Machine profiles (e.g. local.yml, or a cluster's from a plug-in), plug-in profiles and your
 # ~/.config/ceh-biomonitoring/settings.yml override these in that order.
 # "{user}" is replaced with your username, "~" with your home folder.
 

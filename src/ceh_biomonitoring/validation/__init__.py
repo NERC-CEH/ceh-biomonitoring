@@ -14,7 +14,7 @@ and reading their answers back. Works the same for birds, bats and images, on an
   3. COLLECT  the experts' answers, next to what the model said
               cehbio validate collect sel/sg_sites.csv to_experts/ --out answers/sg_sites.csv
 
-Add --slurm to sample or prepare to run it as a batch job on a cluster (JASMIN, Polar, ...).
+Add --slurm to sample or prepare to run it as a batch job on a cluster with Slurm.
 
 The easy way: give every step the same --project, and the files go in your results folder under
 labelling/<birds|bats|images>/<project>/, in 1_sample/, 2_for_experts/ and 3_answers/. Each step then uses

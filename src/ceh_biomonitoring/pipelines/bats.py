@@ -43,10 +43,11 @@ class BatDetect(Pipeline):
         for _, path in files:
             if path.parent != audio_dir:
                 shutil.move(str(path), audio_dir / path.name)
-        # Use the batdetect2 from this environment, even when it isn't activated (e.g. in Slurm jobs).
-        here = Path(sys.executable).parent / "batdetect2"
-        exe = str(here) if here.exists() else (shutil.which("batdetect2") or "batdetect2")
-        cmd = [exe, "detect", str(audio_dir), str(out_dir), str(params["detection_threshold"])]
+        # The batdetect2 in this environment, run through this Python: works when the environment isn't
+        # activated (e.g. Slurm jobs), on Windows (where the command is batdetect2.exe), and on managed
+        # laptops that block new .exe files.
+        cmd = [sys.executable, "-c", "import sys; from batdetect2.cli import cli; sys.argv[0] = 'batdetect2'; cli()",
+               "detect", str(audio_dir), str(out_dir), str(params["detection_threshold"])]
         print("Running:", " ".join(cmd), flush=True)
         subprocess.run(cmd, check=True)
 

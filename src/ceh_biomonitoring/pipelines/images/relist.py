@@ -3,7 +3,8 @@
 Each run keeps the species model's own top guesses for every insect (keep_guesses, default 50), before any
 list was applied, in working/<deployment>_species_guesses.parquet. `cehbio apply-list` applies a list (or
 none) to those guesses and rewrites the species columns of the results: regional_species_rank_1..n, the
-track species, rank_1_unlikely_this_month and species_sure.
+track species, rank_1_unlikely_this_month and species_sure. For hierarchical runs it also works out
+report_name / report_level / report_score again (and the track versions).
 
 The scores can differ very slightly from a fresh run with the same list: reweighting rescales over the 50
 kept guesses, not over every species the model knows (the rest add up to very little).
@@ -26,22 +27,63 @@ def guesses_file(ddir: Path, deployment: str) -> Path:
     return base / f"{deployment}_species_guesses.parquet"
 
 
-def join_guesses(ddir: Path, deployment: str) -> Path | None:
-    """Join the parts' kept guesses into one file in working/ (after combining)."""
+def _parts(ddir: Path, part: str) -> list[Path]:
     ddir = Path(ddir)
-    parts = sorted(ddir.glob("working/chunks/*_keep/species_guesses.parquet")) or \
-        sorted(ddir.glob("chunks/*_keep/species_guesses.parquet"))
+    return sorted(ddir.glob(f"working/chunks/*_keep/{part}")) or sorted(ddir.glob(f"chunks/*_keep/{part}"))
+
+
+def join_parts(ddir: Path, deployment: str, part: str, unique: bool = True) -> Path | None:
+    """Join one kept table of every part (e.g. species_scores.parquet) into working/<deployment>_<part>."""
+    parts = _parts(ddir, part)
     if not parts:
         return None
-    g = pd.concat([pd.read_parquet(p) for p in parts], ignore_index=True).drop_duplicates(KEY + ["rank"])
-    out = guesses_file(ddir, deployment)
+    g = pd.concat([pd.read_parquet(p) for p in parts], ignore_index=True)
+    if unique:
+        g = g.drop_duplicates(KEY + ["rank"])
+    out = guesses_file(ddir, deployment).with_name(f"{deployment}_{part}")
     g.to_parquet(out, index=False)
+    return out
+
+
+def join_guesses(ddir: Path, deployment: str) -> Path | None:
+    """Join the parts' kept guesses into one file in working/ (after combining)."""
+    return join_parts(ddir, deployment, "species_guesses.parquet")
+
+
+def join_fingerprints(ddir: Path, deployment: str) -> Path | None:
+    """Join the parts' fingerprints (hierarchical runs) into working/<deployment>_fingerprints.npz."""
+    import numpy as np
+    from .species import read_fingerprints, write_fingerprints
+    parts = _parts(ddir, "fingerprints.npz")
+    if not parts:
+        return None
+    keys, arrs, model = [], [], ""
+    for p in parts:
+        k, a, model = read_fingerprints(p)
+        keys += list(zip(k["image_path"], k["crop_status"]))
+        arrs.append(a)
+    out = guesses_file(ddir, deployment).with_name(f"{deployment}_fingerprints.npz")
+    write_fingerprints(out, keys, list(np.concatenate(arrs)), model)
     return out
 
 
 def rerank(guesses: pd.DataFrame, months: pd.Series, top_n: int, species_list: str | None, action: str,
            weights, with_unlikely: bool) -> pd.DataFrame:
     """Wide species columns (KEY + regional_species_rank_i_name/_confidence) from the kept guesses."""
+    g = rerank_long(guesses, months, top_n, species_list, action, weights, with_unlikely)
+    names = g.pivot(index=KEY, columns="r", values="species")
+    scores = g.pivot(index=KEY, columns="r", values="score")
+    out = pd.DataFrame(index=names.index)
+    for i in range(1, top_n + 1):
+        out[f"regional_species_rank_{i}_name"] = names[i] if i in names else None
+    for i in range(1, top_n + 1):
+        out[f"regional_species_rank_{i}_confidence"] = scores[i].round(6) if i in scores else None
+    return out.reset_index()
+
+
+def rerank_long(guesses: pd.DataFrame, months: pd.Series, top_n: int, species_list: str | None, action: str,
+                weights, with_unlikely: bool) -> pd.DataFrame:
+    """The top_n guesses per crop after the list, long (KEY, species, score, r = 1 for the top)."""
     from ...species_lists import SpeciesList, list_weight_of, norm
     g = guesses.copy()
     g["score"] = g["score"].astype(float)
@@ -70,15 +112,7 @@ def rerank(guesses: pd.DataFrame, months: pd.Series, top_n: int, species_list: s
             g = g[g["w"] > 0]
     g = g.sort_values(KEY + ["score"], ascending=[True, True, False], kind="mergesort")
     g["r"] = g.groupby(KEY).cumcount() + 1
-    g = g[g["r"] <= top_n]
-    names = g.pivot(index=KEY, columns="r", values="species")
-    scores = g.pivot(index=KEY, columns="r", values="score")
-    out = pd.DataFrame(index=names.index)
-    for i in range(1, top_n + 1):
-        out[f"regional_species_rank_{i}_name"] = names[i] if i in names else None
-    for i in range(1, top_n + 1):
-        out[f"regional_species_rank_{i}_confidence"] = scores[i].round(6) if i in scores else None
-    return out.reset_index()
+    return g[g["r"] <= top_n]
 
 
 def _swap(df: pd.DataFrame, new: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
@@ -89,8 +123,9 @@ def _swap(df: pd.DataFrame, new: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
 
 
 def apply(ddir: Path, deployment: str, species_list: str | None, action: str = "remove",
-          weights=(1.0, 0.5, 0.1), with_unlikely: bool = True, sure_score=None) -> dict:
-    """Apply a species list (or none) to a finished run's kept guesses and rewrite its results."""
+          weights=(1.0, 0.5, 0.1), with_unlikely: bool = True, sure_score=None, report=None) -> dict:
+    """Apply a species list (or none) to a finished run's kept guesses and rewrite its results.
+    report: (tree, report_score) for hierarchical runs, to work out the report columns again."""
     from ...species_lists import SpeciesList, norm
     ddir = Path(ddir)
     gf = guesses_file(ddir, deployment)
@@ -133,6 +168,34 @@ def apply(ddir: Path, deployment: str, species_list: str | None, action: str = "
         tracks["regional_species_rank_1_name"] = tracks["track_id"].map(first)
         tracks = tracks.merge(sp, on="track_id", how="left")
     ready, tracks = add_sure(ready, tracks, sure_score)
+    reports = None
+    if report is not None and "report_name" in ready:
+        from . import species as SP
+        H = report if isinstance(report, SP.Hierarchy) else None
+        tree, cut = (H.tree, H.cut) if H else report
+        after = rerank_long(guesses, months, 50, species_list, action, weights, with_unlikely)
+        after = after[KEY + ["r", "species", "score"]].rename(columns={"r": "rank"})
+        base = guesses_file(ddir, deployment)
+        after.to_parquet(base.with_name(f"{deployment}_species_scores.parquet"), index=False)
+        bank_f = base.with_name(f"{deployment}_bank_votes.parquet")
+        if H is not None and H.pack is not None and bank_f.exists():
+            bank = pd.read_parquet(bank_f)
+            votes = {k: dict(zip(g["label"], g["share"])) for k, g in bank[bank["label"] != ""].groupby(KEY)}
+            flags = bank.drop_duplicates(KEY).set_index(KEY)["possible_new_species"].to_dict()
+            rows, used = [], []
+            for k, g in after.groupby(KEY, sort=False):
+                *rep, u = H.crop(dict(zip(g["species"], g["score"])), votes.get(k, {}),
+                                 bool(flags.get(k, False)))
+                rows.append((*k, *rep))
+                used.extend((*k, sp, v) for sp, v in u.items())
+            reports = pd.DataFrame(rows, columns=KEY + SP.REPORT_COLUMNS)
+            used = pd.DataFrame(used, columns=KEY + ["species", "score"])
+        else:
+            reports = SP.crop_reports(after, tree, cut, H.rules if H else None)
+            used = after[KEY + ["species", "score"]]
+        used.to_parquet(base.with_name(f"{deployment}_report_votes.parquet"), index=False)
+        ready = _swap(ready, reports, SP.REPORT_COLUMNS)
+        ready, tracks = SP.add_track_reports(ready, tracks, used, tree, cut, H.rules if H else None)
 
     ready.to_parquet(ready_f, index=False)
     if tracks_f.exists():
@@ -140,6 +203,9 @@ def apply(ddir: Path, deployment: str, species_list: str | None, action: str = "
     for f in (ddir / f"{deployment}_detections.parquet",):
         if f.exists():
             d = _swap(pd.read_parquet(f), new, cols)
+            if reports is not None:
+                from .species import REPORT_COLUMNS
+                d = _swap(d, reports, REPORT_COLUMNS)
             d.to_parquet(f, index=False)
             csv = f.with_suffix(".csv")
             if csv.exists():

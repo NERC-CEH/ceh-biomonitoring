@@ -13,7 +13,7 @@ src/ceh_biomonitoring/
   objectstore.py      optional S3 access
   upload.py           cehbio upload (the UKCEH upload service)
   pipelines/          one module per pipeline (base.py explains the interface)
-  profiles/           machine settings (local, JASMIN)
+  profiles/           machine settings (local; plug-ins add clusters)
   device_profiles/    recorder profiles
 docs/                 user guides
 tests/                no models or keys needed
@@ -57,4 +57,4 @@ The report tables are made twice, on purpose: `src/ceh_biomonitoring/reporting/d
 
 ## Line endings
 
-`.gitattributes` keeps every text file in LF, so shell scripts work on JASMIN even when edited on Windows.
+`.gitattributes` keeps every text file in LF, so shell scripts work on Linux clusters even when edited on Windows.

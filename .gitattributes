@@ -1,4 +1,4 @@
-# Keep Linux line endings everywhere: scripts run on JASMIN and Polar.
+# Keep Linux line endings everywhere: scripts run on Linux clusters.
 * text=auto eol=lf
 *.sh text eol=lf
 *.py text eol=lf

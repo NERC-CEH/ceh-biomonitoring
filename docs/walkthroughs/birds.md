@@ -31,7 +31,7 @@ You should see something like this (your own folder, and `installed` next to bir
 Machine profile : local
 Results folder  : C:\Users\you\ceh-biomonitoring-results
 Cluster (Slurm) : no: runs on this computer
-Object store    : not set up (only needed if your data are in an object store such as JASMIN's)
+Object store    : not set up (only needed if your data are in an S3 object store)
 Pipeline birds  : installed
 ```
 
@@ -105,7 +105,7 @@ Useful settings (add each as `--set name=value`):
 
 **Birds not on your list** are kept, but marked: their `in_species_list` column says False. Reports and expert checks leave them out. Most are the model's mistakes, but now and then one is a real rare visitor, so they aren't thrown away ([Birds](../birds.md)).
 
-**Follow it:** `cehbio status` (or `cehbio status --watch`). A run can be stopped and started again: it carries on where it left off. On a cluster with Slurm, such as JASMIN, the same command sends the work to the cluster ([Running and results](../running.md)).
+**Follow it:** `cehbio status` (or `cehbio status --watch`). A run can be stopped and started again: it carries on where it left off. On a cluster with Slurm, the same command sends the work to the cluster ([Running and results](../running.md)).
 
 ## 6. Look at the results
 

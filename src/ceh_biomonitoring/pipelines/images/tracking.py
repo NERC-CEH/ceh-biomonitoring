@@ -12,7 +12,8 @@ photos and divided by the number of photos with guesses, and the highest wins. O
 outvoted by the rest. The per-photo guesses are kept as they were.
 
 Ported from amber-inferences (AMI-system, MIT licence) and the UKCEH post-processing script, so the
-numbers match earlier outputs. No PyTorch needed.
+numbers match earlier outputs. No PyTorch needed. This is tracking=simple (the default); tracking=careful
+(careful.py) matches one-to-one, allows missed photos and says why.
 """
 from __future__ import annotations
 
@@ -130,6 +131,19 @@ def track_species(df: pd.DataFrame) -> pd.DataFrame:
     return best[cols].reset_index(drop=True)
 
 
+def with_empty_photos(detections: pd.DataFrame, files: pd.DataFrame) -> pd.DataFrame:
+    """The crops, plus a row for each photo with no insects (a missed photo counts for tracking)."""
+    rows = detections.copy()
+    if len(files) and "status" in files:
+        empty = files[files["status"] == "no_detections"].copy()
+        if len(empty):
+            empty = empty.rename(columns={"source_key": "image_path"})
+            empty["crop_status"] = NO_DETECTION
+            keep = [c for c in empty.columns if c in rows.columns or c in ("image_path", "crop_status")]
+            rows = pd.concat([rows, empty[keep]], ignore_index=True)
+    return rows
+
+
 def build_tracks(df: pd.DataFrame, cost_threshold: float = 1.0) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Give every crop a track_id. Returns (analysis_ready rows, one row per track)."""
     df = df.copy()
@@ -166,7 +180,12 @@ def build_tracks(df: pd.DataFrame, cost_threshold: float = 1.0) -> tuple[pd.Data
         decisions.append(decision)
         lookup[(Path(str(image_path)).name, crop)] = tid
     df["track_id"], df["tracking_decision"] = track_ids, decisions
+    return summarise(df)
 
+
+def summarise(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """One row per track (times, length, species pooled over its photos), and track_species on every crop.
+    The same for both tracking methods."""
     det = df[df["crop_status"] != NO_DETECTION]
     for col in ("class_name", "order_name", "regional_species_rank_1_name"):
         if col not in det:
@@ -182,7 +201,8 @@ def build_tracks(df: pd.DataFrame, cost_threshold: float = 1.0) -> tuple[pd.Data
                    binary_class=("class_name", "first"),
                    order_name=("order_name", "first"),
                    regional_species_rank_1_name=("regional_species_rank_1_name", "first"),
-                   mean_total_cost=("total_cost", "mean")))
+                   mean_total_cost=("total_cost", "mean"),
+                   **({"possible_same_as": ("possible_same_as", "first")} if "possible_same_as" in det else {})))
     tracks["track_duration_minutes"] = (tracks["track_end_datetime"]
                                        - tracks["track_start_datetime"]).dt.total_seconds() / 60
     tracks["is_single_image_track"] = tracks["track_length_images"] == 1

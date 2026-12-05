@@ -3,7 +3,7 @@ look like a reference set (geckos, leaves, snails...).
 
 DINOv2 (Meta, Apache 2.0) is downloaded once into the toolkit's model cache (models.cache_dir/torch_hub).
 Compute nodes without internet use that copy: run any `cehbio validate prepare --platform mothbot` (or
-`cehbio validate reference`) once on a machine with internet, e.g. a JASMIN sci machine, first.
+`cehbio validate reference`) once on a machine with internet (e.g. a cluster's login or interactive server) first.
 
 Screens: a reference (.npz) holds the embeddings of example crops of something to leave out, their
 centroid, and a distance threshold. A crop closer to the centroid than the threshold is screened out.
@@ -38,8 +38,8 @@ def load_model(settings, device=None):
             model = torch.hub.load(*MODEL, trust_repo=True, skip_validation=True)
     except Exception as e:  # noqa: BLE001
         raise SystemExit(f"Could not load DINOv2 ({type(e).__name__}: {e}). It is downloaded once into "
-                         f"{_hub_dir(settings)}: run this once on a machine with internet (e.g. a JASMIN sci "
-                         f"machine) and try again.") from e
+                         f"{_hub_dir(settings)}: run this once on a machine with internet (e.g. a cluster's "
+                         f"interactive server) and try again.") from e
     return model.to(device).eval(), device
 
 

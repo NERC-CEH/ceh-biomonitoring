@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import json
 import os
-import socket
 import subprocess
 import sys
 from importlib import metadata
@@ -24,6 +23,20 @@ from pathlib import Path
 PACKAGES = ["ceh-biomonitoring", "ceh-biomonitoring-internal", "birdnet-analyzer", "tensorflow", "kagglehub",
             "batdetect2", "torch", "torchvision", "timm", "flat-bug", "ultralytics", "scikit-maad"]
 EXTRAS = ("birds", "bats", "images")
+PYTHON = (3, 14)          # the Python the installers set up (install.sh, install.ps1, cehbio_install() in R)
+
+
+def rebuild_message() -> str | None:
+    """How to move an environment made on an older Python onto the toolkit's Python, or None if it's fine."""
+    if sys.version_info[:2] >= PYTHON:
+        return None
+    want = ".".join(map(str, PYTHON))
+    return (f"Your toolkit runs on Python {sys.version_info[0]}.{sys.version_info[1]}; it now uses Python {want}.\n"
+            "Run the installer again, once: it rebuilds the toolkit on the new Python with the pipelines you have,\n"
+            "and keeps your models and results.\n"
+            "  Windows:             double-click install-windows.bat\n"
+            "  Mac, Linux, clusters:  ./install.sh <your pipelines>   (in the folder you installed from)\n"
+            "  R:                   cehbio::cehbio_install(c(\"birds\", ...))")
 
 
 def versions() -> dict:
@@ -74,6 +87,17 @@ def plugin_requirements(folder) -> list[str]:
     return [d for d in deps if not d.replace("_", "-").lower().startswith("ceh-biomonitoring")]
 
 
+def keep_opencv_headless() -> None:
+    """flat-bug (through ultralytics) installs the desktop OpenCV beside the headless one. Both fill the same cv2
+    folder, and the desktop one needs screen libraries (libxcb) that many cluster nodes don't have.
+    Reinstall the headless one, so its cv2 is the one used. Not needed on Windows."""
+    if sys.platform.startswith("win") or not (_has_dist("opencv-python") and _has_dist("opencv-python-headless")):
+        return
+    v = metadata.version("opencv-python-headless")
+    _run([sys.executable, "-m", "pip", "install", "--quiet", "--force-reinstall", "--no-deps",
+          f"opencv-python-headless=={v}"])
+
+
 def _has_dist(name: str) -> bool:
     try:
         metadata.version(name)
@@ -82,12 +106,28 @@ def _has_dist(name: str) -> bool:
         return False
 
 
+def small_tmp(min_gb: float = 4.0) -> bool:
+    """Linux/Mac with less than min_gb free in /tmp, and a /var/tmp to use instead."""
+    import shutil
+    if sys.platform.startswith("win") or not Path("/var/tmp").is_dir():
+        return False
+    try:
+        return shutil.disk_usage("/tmp").free < min_gb * 1e9
+    except OSError:
+        return False
+
+
 def update(pull: bool = True, fetch_models: bool = True) -> None:
     from . import pipelines
+    msg = rebuild_message()
+    if msg and sys.version_info[:2] < (3, 12):     # the newest toolkit can't be installed on it at all
+        raise SystemExit(msg)
+    if msg:
+        print(msg + "\n(Updating this one for now.)\n")
     before = versions()
     env = dict(os.environ)
-    if Path("/var/tmp").is_dir() and ("jasmin" in socket.getfqdn() or Path("/gws").is_dir()):
-        env["TMPDIR"] = f"/var/tmp/{os.environ.get('USER', 'user')}/cehbio-update"   # JASMIN's /tmp is too small
+    if small_tmp():          # some shared servers allow little space in /tmp: too small for PyTorch/TensorFlow
+        env["TMPDIR"] = f"/var/tmp/{os.environ.get('USER', 'user')}/cehbio-update"
         Path(env["TMPDIR"]).mkdir(parents=True, exist_ok=True)
 
     # 1. newest code and model lists
@@ -103,8 +143,7 @@ def update(pull: bool = True, fetch_models: bool = True) -> None:
 
     # 2. newest packages for the installed pipelines
     installed = [n for n, _, extra, ok, _ in pipelines.available() if ok and n in EXTRAS]
-    on_jasmin = "jasmin" in socket.getfqdn() or Path("/gws").is_dir()
-    if "birds" in installed and sys.platform.startswith("linux") and (on_jasmin or _has_dist("nvidia-cudnn-cu12")):
+    if "birds" in installed and sys.platform.startswith("linux") and _has_dist("nvidia-cudnn-cu12"):
         installed.append("gpu")              # keep TensorFlow's GPU build, so Perch can use GPUs
     extras = f"[{','.join(installed)}]" if installed else ""
     if core_dir:
@@ -118,6 +157,9 @@ def update(pull: bool = True, fetch_models: bool = True) -> None:
         need = plugin_requirements(d)          # its own dependencies (not the core, which isn't on PyPI)
         if need:
             _run([sys.executable, "-m", "pip", "install", "--upgrade", "--quiet", *need], env=env)
+
+    _run([sys.executable, "-c", "from ceh_biomonitoring.update import keep_opencv_headless; keep_opencv_headless()"],
+         env=env)
 
     # 3. newest models, fetched now
     if fetch_models:
@@ -151,7 +193,30 @@ def fetch_image_models() -> None:
         for part in ml["models"][name]["files"]:
             p = modelstore.fetch(s, ml, name, part)
             print(f"  {name:32s} {part:8s} {p or '(the package fetches it itself)'}")
-    print("  Species models are fetched the first time each region is used.")
+    print("  Country species models are fetched the first time each region is used.")
+    for name, m in ml["models"].items():
+        if m.get("kind") == "mambo":
+            try:
+                fetch_mambo(name, m, modelstore.cache_dir(s))
+            except Exception as e:  # noqa: BLE001 - not installed, or offline: say so, carry on
+                print(f"  {name}: not fetched ({type(e).__name__}: {e})")
+
+
+def fetch_mambo(name: str, entry: dict, cache_dir) -> None:
+    """The newest MAMBO release (from Hugging Face), and whether the toolkit's names table covers its species."""
+    from pathlib import Path
+    from mambo_deploy.hub import load_bundle
+    from .pipelines.images.species import mambo_names
+    src = entry.get("source") or {}
+    bundle = load_bundle(src.get("huggingface", "asgersvenning/MAMBO-v3"), backend="onnx", embeddings=True,
+                         cache_dir=str(Path(cache_dir) / "huggingface"))
+    keys = [str(k) for k in bundle.classes["labels"][0]]
+    names, _ = mambo_names()
+    missing = [k for k in keys if k not in names]
+    print(f"  {name:32s} release {bundle.manifest.get('artifact_revision')} ({len(keys)} species)")
+    if missing:
+        print(f"  NOTE: {len(missing)} of its species aren't in the toolkit's names table yet: they show as "
+              f"'GBIF <key>' until the toolkit is updated.")
 
 
 def refresh_labelling() -> None:
