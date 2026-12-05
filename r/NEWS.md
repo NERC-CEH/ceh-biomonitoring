@@ -1,7 +1,8 @@
-# cehbio (development version)
+# cehbio 0.5.0
 
 - `cehbio_install()` sets up Python 3.14 (was 3.11). A toolkit installed on an older Python is rebuilt once,
   with the same pipelines; models and results are kept.
+- Everything else in 0.5.0 (MAMBO v3 for moths, careful tracking, calibration): see CHANGELOG.md in the repository.
 
 # cehbio 0.4.0
 

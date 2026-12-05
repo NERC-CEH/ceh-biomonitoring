@@ -1,16 +1,6 @@
 # Changes
 
-## Unreleased
-
-**Calibration: each project's own cut-off, from its expert checks**
-- `cehbio validate calibrate` sets the score at which a chosen share of names is right (default 80%), from the answers `cehbio validate collect` reads back. It tests that cut-off fairly, set without one site at a time and tried on that site, and reports the share right and the share of real detections kept. Notes warn when there are too few answers (about 50 is the minimum) or the held-out sites miss the target. Works for Perch, BirdNET and bats. With `--project` it reads `1_sample/` and `3_answers/` and writes to `4_calibration/`.
-- `--model` (Perch, with saved scores) also fits an add-on model that gives each detection a chance of being right, from Perch's scores, its embedding and how close the sound is to calls the expert confirmed or rejected. It needs about 150 to 250 answers to beat the cut-off, and is trained per project.
-- `--describe key=value ...` records what the calibration came from (recorder, habitat, region, season), so it can be reused for similar sites.
-- `cehbio validate apply-calibration <results> --calibration <folder>` adds `above_cutoff` (and `p_right`) to every detection, in `<deployment>_detections_calibrated.parquet`.
-- New guide: [Calibration](docs/calibration.md).
-
-**Mothbot common names are now optional**
-- Common names in Mothbot species lists are off unless you ask: `--common-names auto` (your organisation's list for the country, else GBIF's), `--common-names gbif`, or your own CSV. The `validation.common_names` setting takes the same values.
+## 0.5.0 (5 December 2026)
 
 **Moths: a second, more accurate way to name the species (MAMBO v3)**
 - `--set species_approach=hierarchical` names moths with **MAMBO v3**, one model for about 12,600 moth and butterfly species worldwide (Aarhus University, CC BY-NC-SA 4.0: non-commercial). The region's own model stays the default.
@@ -30,9 +20,12 @@
 - `cehbio tracks review` makes clips of where the two ways disagree, shown blind as A and B, with a sheet to fill in; `cehbio tracks score` says how often each was right.
 - Guide: [Tracking: two ways](docs/images.md#tracking-two-ways).
 
-**Clusters: general settings only**
-- The toolkit no longer has settings for particular clusters built in: any Slurm cluster is set up in your settings file (CPU queue, GPU queue, nodes to avoid with `slurm.gpu.exclude`), or by an organisation's plug-in. See [Running](docs/running.md).
-- The installer and `cehbio update` use /var/tmp when /tmp has little space (under 4 GB), on any machine. Add `gpu` yourself for Perch on GPUs: `./install.sh birds gpu`.
+**Calibration: each project's own cut-off, from its expert checks**
+- `cehbio validate calibrate` sets the score at which a chosen share of names is right (default 80%), from the answers `cehbio validate collect` reads back. It tests that cut-off fairly, set without one site at a time and tried on that site, and reports the share right and the share of real detections kept. Notes warn when there are too few answers (about 50 is the minimum) or the held-out sites miss the target. Works for Perch, BirdNET and bats. With `--project` it reads `1_sample/` and `3_answers/` and writes to `4_calibration/`.
+- `--model` (Perch, with saved scores) also fits an add-on model that gives each detection a chance of being right, from Perch's scores, its embedding and how close the sound is to calls the expert confirmed or rejected. It needs about 150 to 250 answers to beat the cut-off, and is trained per project.
+- `--describe key=value ...` records what the calibration came from (recorder, habitat, region, season), so it can be reused for similar sites.
+- `cehbio validate apply-calibration <results> --calibration <folder>` adds `above_cutoff` (and `p_right`) to every detection, in `<deployment>_detections_calibrated.parquet`.
+- New guide: [Calibration](docs/calibration.md).
 
 **The toolkit now runs on Python 3.14 (was 3.11)**
 - The installers (`install.sh`, `install-windows.bat`, `cehbio_install()` in R) now set up Python 3.14. If your toolkit was installed on an older Python, run the installer again once: it rebuilds the toolkit on the new Python with the pipelines you already have, keeps your models and results, and removes the old version once the new one works. `cehbio update` tells you when this is needed.
@@ -42,6 +35,13 @@
 - Images on clusters without screen libraries (e.g. CPU-only nodes): the installer and `cehbio update` now make sure the headless OpenCV is the one used. Before, flat-bug's desktop OpenCV could stop the run with "libxcb.so.1: cannot open shared object file".
 - Cluster GPU jobs can skip nodes whose GPU isn't working: `slurm: gpu: exclude: node1,node2` in your settings.
 - BirdNET-Analyzer is kept below 3.0 for now. Version 3.0 brings a new BirdNET model and a new results layout, and the birds pipeline hasn't been updated for it yet.
+
+**Mothbot common names are now optional**
+- Common names in Mothbot species lists are off unless you ask: `--common-names auto` (your organisation's list for the country, else GBIF's), `--common-names gbif`, or your own CSV. The `validation.common_names` setting takes the same values.
+
+**Clusters: general settings only**
+- The toolkit no longer has settings for particular clusters built in: any Slurm cluster is set up in your settings file (CPU queue, GPU queue, nodes to avoid with `slurm.gpu.exclude`), or by an organisation's plug-in. See [Running](docs/running.md).
+- The installer and `cehbio update` use /var/tmp when /tmp has little space (under 4 GB), on any machine. Add `gpu` yourself for Perch on GPUs: `./install.sh birds gpu`.
 
 ## 0.4.0 (4 December 2026)
 
