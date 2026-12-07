@@ -27,6 +27,7 @@ class Fake(BaseHTTPRequestHandler):
     stored: dict = {}
     fail_once: set = set()
     seen_fields: list = []
+    batch = True                  # False: an older service without batch upload links (404)
 
     def log_message(self, *a):
         pass
@@ -51,6 +52,10 @@ class Fake(BaseHTTPRequestHandler):
             return self._reply(200, {"exists": f["filename"] in Fake.stored})
         if self.path.endswith("request-deployment/"):
             return self._reply(200, {"deployment_id": "dep000999", "status": "pending"})
+        if self.path.endswith("generate-presigned-urls/") and Fake.batch:
+            port = self.server.server_address[1]
+            return self._reply(200, {"urls": {n: f"http://127.0.0.1:{port}/put/{n}?X-Amz-Signature=SECRET"
+                                              for n in json.loads(f["filenames"])}})
         if self.path.endswith("generate-presigned-url/"):
             port = self.server.server_address[1]
             return self._reply(200, {"url": f"http://127.0.0.1:{port}/put/{f['filename']}?X-Amz-Signature=SECRET"})
@@ -86,7 +91,7 @@ class Fake(BaseHTTPRequestHandler):
 
 @pytest.fixture
 def service(tmp_path, monkeypatch):
-    Fake.stored, Fake.fail_once, Fake.seen_fields = {}, {"IMG_0002.JPG"}, []
+    Fake.stored, Fake.fail_once, Fake.seen_fields, Fake.batch = {}, {"IMG_0002.JPG"}, [], True
     srv = ThreadingHTTPServer(("127.0.0.1", 0), Fake)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     creds = tmp_path / "credentials.json"
@@ -120,8 +125,9 @@ def test_upload_from_r_then_finish_in_python(service, tmp_path):
     # 0002 fails once and is retried within the run; tiny files and the recycle bin are skipped
     assert set(Fake.stored) == {"IMG_0001.jpg", "IMG_0002.JPG", "IMG_0003.jpeg", "IMG_0004.jpg"}
     assert all(size == 20_000 and t == "image/jpeg" for size, t in Fake.stored.values())
-    assert {(f.get("country"), f.get("deployment"), f.get("data_type")) for f in Fake.seen_fields if "filename" in f} \
+    assert {(f.get("country"), f.get("deployment"), f.get("data_type")) for f in Fake.seen_fields if "filenames" in f} \
         == {("tha", "dep000078", "snapshot_images")}
+    assert not [f for f in Fake.seen_fields if "filename" in f], "links come in batches, not one request per file"
     logtext = next(logs.glob("*.csv")).read_text()
     assert "hunter2" not in logtext and "SECRET" not in logtext
     # the Python tool reads R's log and has nothing left to do
@@ -133,7 +139,7 @@ def test_upload_from_r_then_finish_in_python(service, tmp_path):
                               name="Jo Bloggs", test=False, yes=True, skip_remote_check=False, parallel=2,
                               log_dir=str(logs))
     upload.run(args, s)
-    assert not [f for f in Fake.seen_fields if "filename" in f], "nothing uploaded twice"
+    assert not [f for f in Fake.seen_fields if "filename" in f or "filenames" in f], "nothing uploaded twice"
 
 
 def test_r_resumes_and_skips_whats_there(service):
@@ -144,7 +150,37 @@ def test_r_resumes_and_skips_whats_there(service):
     Fake.seen_fields = []
     r = _r_upload(card, logs)
     assert r.returncode == 0 and "Resuming: 4 files already uploaded" in r.stderr, r.stderr[-1500:]
-    assert [f["filename"] for f in Fake.seen_fields if f.get("filename") and "file_type" in f] == ["IMG_0005.jpg"]
+    assert [n for f in Fake.seen_fields if "filenames" in f for n in json.loads(f["filenames"])] == ["IMG_0005.jpg"]
+
+
+def test_r_skips_whats_already_stored_and_says_why_files_failed(service):
+    card, logs = service
+    Fake.fail_once = set()
+    Fake.stored = {"IMG_0001.jpg": (20_000, "image/jpeg"), "IMG_0003.jpeg": (999, "image/jpeg")}   # 0003: wrong size
+    r = _r_upload(card, logs)
+    assert r.returncode == 0 and "1 of these files are already there: skipped." in r.stderr, r.stderr[-1500:]
+    sent = [n for f in Fake.seen_fields if "filenames" in f for n in json.loads(f["filenames"])]
+    assert sorted(sent) == ["IMG_0002.JPG", "IMG_0003.jpeg", "IMG_0004.jpg"] and Fake.stored["IMG_0003.jpeg"][0] == 20_000
+    assert "3 of 3 files, 0.0 of 0.0 GB: 3 uploaded" in r.stderr, r.stderr[-1500:]
+
+
+def test_r_works_with_an_older_service_one_link_per_file(service):
+    card, logs = service
+    Fake.batch = False
+    r = _r_upload(card, logs)
+    assert r.returncode == 0 and "Everything is uploaded." in r.stderr, r.stderr[-1500:]
+    assert set(Fake.stored) == {"IMG_0001.jpg", "IMG_0002.JPG", "IMG_0003.jpeg", "IMG_0004.jpg"}
+    assert len([f for f in Fake.seen_fields if "filename" in f and "file_type" in f]) == 4     # one link per file
+
+
+def test_r_says_when_the_connection_was_the_problem(tmp_path):
+    import subprocess as sp
+    log = tmp_path / "log.csv"
+    log.write_text('timestamp_utc,local_path,filename,stage,status,detail\n'
+                   'x,a,a.wav,UPLOAD,FAIL,"Timeout was reached: Operation timed out"\n')
+    code = f'cat(cehbio:::.failure_reason("{log.as_posix()}", "a.wav"))'
+    r = sp.run([RSCRIPT, "-e", code], capture_output=True, text=True)
+    assert r.stdout == "the connection dropped or was too slow", r.stderr
 
 
 def test_wrong_password_is_said_plainly(service, monkeypatch):

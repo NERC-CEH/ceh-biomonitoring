@@ -21,6 +21,6 @@ cehbio_install(
 }
 \description{
 Everything is fetched for you: no Miniforge, conda or admin rights needed. The pipelines (the models)
-get their own Python 3.11 environment in \code{cehbio_home()} (via uv), shared with the \code{cehbio} terminal
-command. Reports are made in R, and get Quarto and the R packages they use. Run it again with other pipelines to add them.
+get their own Python 3.14 environment in \code{cehbio_home()} (via uv), shared with the \code{cehbio} terminal
+command. An environment made on an older Python is rebuilt once, with the same pipelines. Reports are made in R, and get Quarto and the R packages they use. Run it again with other pipelines to add them.
 }

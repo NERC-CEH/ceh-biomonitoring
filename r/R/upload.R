@@ -7,6 +7,9 @@
 .MIN_BYTES <- 10 * 1024
 .SKIP_PARTS <- c("$RECYCLE.BIN", ".Trashes", ".Trash-0", "System Volume Information")
 .SALTMARSH <- "united kingdom (saltmarsh soundscapes)"
+.BATCH_FILES <- 500                 # upload links asked for at once ...
+.BATCH_BYTES <- 5 * 1024^3          # ... and at most this much data, so the links don't expire first
+.PROGRESS_SECONDS <- 30             # how often to say how it's going
 
 .saved_login <- function() {
   f <- .credentials_file()
@@ -50,7 +53,8 @@
   for (i in seq_len(attempts)) {
     r <- tryCatch(f(), error = function(e) e)
     if (!inherits(r, "error")) return(r)
-    if (i == attempts || inherits(r, "cehbio_refused") || grepl("did not accept your username", conditionMessage(r))) stop(r)
+    if (i == attempts || inherits(r, "cehbio_refused") || inherits(r, "cehbio_not_offered") ||
+        grepl("did not accept your username", conditionMessage(r))) stop(r)
     Sys.sleep(min(60, base * 2^(i - 1)))
   }
 }
@@ -77,6 +81,9 @@
     stop(structure(class = c("cehbio_refused", "error", "condition"),
                    list(message = substr(if (is.character(why)) why else txt, 1, 500), call = NULL)))
   }
+  if (r$status_code %in% c(404, 405))   # an older service without this request: trying again won't help
+    stop(structure(class = c("cehbio_not_offered", "error", "condition"),
+                   list(message = sprintf("HTTP %d at %s", r$status_code, path), call = NULL)))
   if (r$status_code >= 400) stop(sprintf("HTTP %d at %s: %s", r$status_code, path, substr(txt, 1, 500)), call. = FALSE)
   tryCatch(jsonlite::fromJSON(txt, simplifyVector = FALSE), error = function(e) txt)
 }
@@ -98,6 +105,94 @@
   if (is.character(d)) return(gsub('^"|"$', "", trimws(d)))
   if (is.list(d)) for (v in list(d$url, d[[filename]], if (is.list(d$result)) d$result$url)) if (is.character(v)) return(v)
   stop("Unexpected reply from generate-presigned-url", call. = FALSE)
+}
+
+# Upload links for many files in one request (a named vector), or NULL from an older service that can't do that.
+.svc_links <- function(svc, base, filenames, file_type) {
+  d <- tryCatch(.retry(function() .svc_post(svc, "generate-presigned-urls/",
+                                            c(base, list(filenames = as.character(jsonlite::toJSON(filenames)), file_type = file_type)))),
+                cehbio_not_offered = function(e) NULL)
+  if (is.null(d)) return(NULL)
+  if (!is.list(d) || !is.list(d$urls)) stop("Unexpected reply from generate-presigned-urls", call. = FALSE)
+  unlist(d$urls)
+}
+
+# Everything stored for one deployment and data type, 1,000 names per request.
+.svc_list_all <- function(svc, base, name_prefix = "", say = function(n) NULL) {
+  files <- list(); token <- ""
+  repeat {
+    r <- .retry(function() .svc_post(svc, "list-files/", c(base, list(name_prefix = name_prefix, continuation_token = token))))
+    files <- c(files, r$files)
+    token <- r[["next"]] %||% ""
+    if (!nzchar(token)) break
+    say(length(files))
+  }
+  files
+}
+
+# Drop files already on the UKCEH store (same name and size), checked once for the whole deployment.
+.skip_stored <- function(svc, base, files, logp) {
+  message("\nChecking what's already on the UKCEH store for this deployment ...")
+  seen <- 0
+  stored <- tryCatch(.svc_list_all(svc, base, say = function(n) if (n - seen >= 20000) {
+    seen <<- n; message("  ", .n(n), " stored files listed so far ...") }), error = function(e) e)
+  if (inherits(stored, "error")) {
+    message("  Couldn't check (", substr(conditionMessage(stored), 1, 200),
+            "). Carrying on: files in this computer's upload log are still skipped.")
+    return(files)
+  }
+  sizes <- stats::setNames(vapply(stored, function(f) as.numeric(f$size %||% 0), 0),
+                           vapply(stored, function(f) f$filename, ""))
+  local <- file.size(files)
+  theirs <- unname(sizes[basename(files)])         # NA if not stored
+  there <- !is.na(theirs) & !is.na(local) & theirs == local
+  if (any(there)) {
+    .log(logp, files[there], "CHECK_REMOTE", "OK", "exists=True")
+    message("  ", .n(sum(there)), " of these files are already there: skipped.")
+  } else message("  None of these files are there yet.")
+  files[!there]
+}
+
+.n <- function(x) formatC(x, format = "d", big.mark = ",")
+
+# Groups of files (their positions) to ask for upload links for at once.
+.batches <- function(sizes, max_files = .BATCH_FILES, max_bytes = .BATCH_BYTES) {
+  out <- list(); cur <- integer(); size <- 0
+  for (i in seq_along(sizes)) {
+    if (length(cur) && (length(cur) >= max_files || size + sizes[i] > max_bytes)) { out[[length(out) + 1]] <- cur; cur <- integer(); size <- 0 }
+    cur <- c(cur, i); size <- size + sizes[i]
+  }
+  if (length(cur)) out[[length(out) + 1]] <- cur
+  out
+}
+
+.duration <- function(seconds) {
+  m <- max(1, round(seconds / 60))
+  if (m < 60) paste(m, "min") else sprintf("%d h %d min", m %/% 60, m %% 60)
+}
+
+# The same words as the Python tool's progress_line().
+.progress_line <- function(i, n, done_bytes, total_bytes, seconds, uploaded, failed) {
+  head <- sprintf("  %s of %s files, %.1f of %.1f GB", .n(i), .n(n), done_bytes / 1e9, total_bytes / 1e9)
+  if (i < n && seconds > 5 && done_bytes > 0) {
+    rate <- done_bytes / seconds
+    head <- sprintf("%s (%.0f MB/s, about %s left)", head, rate / 1e6, .duration((total_bytes - done_bytes) / rate))
+  } else if (i == n && seconds > 60) head <- paste(head, "in", .duration(seconds))
+  parts <- paste(.n(uploaded), "uploaded")
+  if (failed) parts <- c(parts, paste(.n(failed), "to try again"))
+  paste0(head, ": ", paste(parts, collapse = ", "))
+}
+
+# The commonest reason in the log for these files' last failure, in plain words (as the Python tool).
+.failure_reason <- function(logp, names) {
+  l <- tryCatch(utils::read.csv(logp, stringsAsFactors = FALSE, colClasses = "character"), error = function(e) NULL)
+  if (is.null(l)) return("")
+  l <- l[l$filename %in% names & l$status == "FAIL", , drop = FALSE]
+  text <- tolower(paste(l$detail[!duplicated(l$filename, fromLast = TRUE)], collapse = " "))
+  if (grepl("timed out|timeout|connection|reset|max retries|temporarily|couldn't connect|could not connect|send failure|recv failure", text))
+    return("the connection dropped or was too slow")
+  if (grepl("403|refused|not allowed", text)) return("the upload service refused them: see the log")
+  ""
 }
 
 .file_type <- function(path) {
@@ -135,6 +230,7 @@
 }
 
 .log <- function(path, local, stage, status, detail = "") {
+  if (!length(local)) return(invisible())
   dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
   row <- data.frame(timestamp_utc = format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"),
                     local_path = normalizePath(local, mustWork = FALSE), filename = basename(local), stage = stage,
@@ -147,31 +243,31 @@
   if (!file.exists(path)) return(character())
   l <- tryCatch(utils::read.csv(path, stringsAsFactors = FALSE, colClasses = "character"), error = function(e) NULL)
   if (is.null(l)) return(character())
-  unique(l$filename[l$stage == "UPLOAD" & l$status == "OK"])
+  unique(l$filename[l$status == "OK" & (l$stage == "UPLOAD" | (l$stage == "CHECK_REMOTE" & l$detail == "exists=True"))])
 }
 
-# PUT several files at once, each to its own upload link; returns TRUE/FALSE per file, with the reasons.
-.put_many <- function(links, files, types, tries = 5) {
+# PUT files, `parallel` at a time (the next starts as soon as one finishes), each to its own upload link.
+# A file is opened only when its turn comes. on_ok(j) is called as each one gets through.
+.put_many <- function(links, files, types, parallel = 8, on_ok = function(j) NULL, tries = 5) {
   ok <- rep(FALSE, length(files)); why <- rep("", length(files))
   for (attempt in seq_len(tries)) {
     todo <- which(!ok)
     if (!length(todo)) break
-    pool <- curl::new_pool()
+    if (attempt > 1) Sys.sleep(min(60, 2 * 2^(attempt - 2)))
+    pool <- curl::new_pool(total_con = max(1, parallel), host_con = max(1, parallel))
     for (i in todo) local({
       i <- i
-      size <- file.size(files[i])
-      con <- file(files[i], "rb")
-      h <- curl::new_handle(upload = TRUE, infilesize_large = size, customrequest = "PUT", timeout = 3600,
-                            readfunction = function(n) readBin(con, raw(), n))
+      con <- NULL
+      shut <- function() if (!is.null(con)) { close(con); con <<- NULL }
+      h <- curl::new_handle(upload = TRUE, infilesize_large = file.size(files[i]), customrequest = "PUT", timeout = 3600,
+                            readfunction = function(n) { if (is.null(con)) con <<- file(files[i], "rb"); readBin(con, raw(), n) })
       curl::handle_setheaders(h, "Content-Type" = types[i])
       if (.Platform$OS.type == "windows") curl::handle_setopt(h, ssl_options = 2)
       curl::curl_fetch_multi(links[i], handle = h, pool = pool,
-        done = function(r) { close(con); if (r$status_code < 400) ok[i] <<- TRUE else why[i] <<- sprintf("upload failed HTTP %d", r$status_code) },
-        fail = function(e) { close(con); why[i] <<- conditionMessage(e) })
+        done = function(r) { shut(); if (r$status_code < 400) { ok[i] <<- TRUE; on_ok(i) } else why[i] <<- sprintf("upload failed HTTP %d", r$status_code) },
+        fail = function(e) { shut(); why[i] <<- conditionMessage(e) })
     })
     curl::multi_run(pool = pool)
-    if (all(ok)) break
-    Sys.sleep(min(60, 2 * 2^(attempt - 1)))
   }
   list(ok = ok, why = why)
 }
@@ -195,13 +291,14 @@
 #' @param name your full name
 #' @param test upload 10 random files only (asked if not given)
 #' @param yes don't ask for confirmation
-#' @param parallel files at once
-#' @param check_remote ask the service whether each file is already there
+#' @param parallel files at once (8; 2 on a patchy connection)
+#' @param check_remote first check, for the whole deployment at once, which files are already on the UKCEH store
+#'   (files in this computer's upload log are skipped either way)
 #' @param log_dir where to keep the upload log
 #' @return the counts (uploaded, already there, failed), invisibly
 #' @export
 cehbio_upload <- function(folder = NULL, country = NULL, deployment = NULL, data_type = NULL, name = NULL,
-                          test = NULL, yes = FALSE, parallel = 5, check_remote = TRUE, log_dir = NULL) {
+                          test = NULL, yes = FALSE, parallel = 8, check_remote = TRUE, log_dir = NULL) {
   svc <- .service()
   message("Fetching the list of deployments...")
   deps <- Filter(function(d) identical(d$status, "active"), .svc_deployments(svc))
@@ -239,6 +336,8 @@ cehbio_upload <- function(folder = NULL, country = NULL, deployment = NULL, data
     files <- files[!basename(files) %in% done]
     message("\nResuming: ", before - length(files), " files already uploaded earlier, ", length(files), " still to do.")
   }
+  base <- list(name = name, country = bucket, deployment = dep_id, data_type = data_type)
+  if (length(files) && check_remote && bucket != "test-upload") files <- .skip_stored(svc, base, files, logp)
   if (is.null(test)) test <- !yes && interactive() && grepl("^y", tolower(.need_answer("\nTry 10 random files first as a test? (yes/no) ", "no")))
   if (isTRUE(test) && length(files)) { files <- sample(files, min(10, length(files))); message("Test run with ", length(files), " files.") }
   message(sprintf("\n  Name:        %s\n  Destination: %s / %s / %s\n  Files:       %d from %s\n  Log:         %s",
@@ -246,62 +345,76 @@ cehbio_upload <- function(folder = NULL, country = NULL, deployment = NULL, data
   if (!length(files)) { message("Nothing left to upload."); return(invisible(c(uploaded = 0))) }
   if (!yes && !grepl("^y", tolower(.need_answer("\nStart uploading? (yes/no) ", "no")))) { message("Cancelled."); return(invisible(NULL)) }
 
-  base <- list(name = name, country = bucket, deployment = dep_id, data_type = data_type)
-  # one pass over some files, `parallel` at a time; returns the counts and the files that failed
-  run_pass <- function(files, parallel, every) {
+  batch_ok <- TRUE                   # FALSE once we know the service gives only one link per request
+  # one pass over some files; returns the counts and the files that failed
+  run_pass <- function(files, parallel) {
     counts <- c(uploaded = 0, `already there` = 0, failed = 0)
     failed <- character()
-    batches <- split(seq_along(files), ceiling(seq_along(files) / max(1, parallel)))
-    n_done <- 0
-    for (b in batches) {
-      links <- rep(NA_character_, length(b)); types <- unname(vapply(files[b], .file_type, ""))
-      for (k in seq_along(b)) {
-        f <- files[b[k]]
-        if (check_remote) {
-          there <- tryCatch(.svc_exists(svc, base, basename(f)), error = function(e) { .log(logp, f, "CHECK_REMOTE", "FAIL", conditionMessage(e)); NA })
-          if (isTRUE(there)) { .log(logp, f, "CHECK_REMOTE", "OK", "exists=True"); counts[["already there"]] <- counts[["already there"]] + 1; next }
-          if (identical(there, FALSE)) .log(logp, f, "CHECK_REMOTE", "OK", "exists=False")
-        }
-        links[k] <- tryCatch({ l <- .svc_link(svc, base, basename(f), types[k]); .log(logp, f, "PRESIGN", "OK"); l },
-                             error = function(e) { .log(logp, f, "PRESIGN", "FAIL", conditionMessage(e)); NA })
-        if (is.na(links[k])) { counts[["failed"]] <- counts[["failed"]] + 1; failed <- c(failed, f) }
-      }
-      go <- which(!is.na(links) & grepl("^https?://", links, ignore.case = TRUE))
-      if (length(go)) {
-        res <- .put_many(links[go], files[b[go]], types[go])
-        for (j in seq_along(go)) {
-          f <- files[b[go[j]]]
-          if (res$ok[j]) { .log(logp, f, "UPLOAD", "OK"); counts[["uploaded"]] <- counts[["uploaded"]] + 1 }
-          else { .log(logp, f, "UPLOAD", "FAIL", res$why[j]); counts[["failed"]] <- counts[["failed"]] + 1; failed <- c(failed, f) }
-        }
-      }
-      n_done <- n_done + length(b)
-      if (n_done %% every < length(b) || n_done == length(files)) {
-        parts <- sprintf("%d uploaded", counts[["uploaded"]])
-        if (counts[["already there"]]) parts <- c(parts, sprintf("%d already there", counts[["already there"]]))
-        if (counts[["failed"]]) parts <- c(parts, sprintf("%d to try again", counts[["failed"]]))
-        message(sprintf("  %d of %d files: %s", n_done, length(files), paste(parts, collapse = ", ")))
+    sizes <- file.size(files); sizes[is.na(sizes)] <- 0
+    total <- sum(sizes); n_done <- 0; bytes_done <- 0
+    t0 <- last <- Sys.time()
+    tick <- function(force = FALSE) {
+      now <- Sys.time()
+      if (force || as.numeric(difftime(now, last, units = "secs")) >= .PROGRESS_SECONDS) {
+        last <<- now
+        message(.progress_line(n_done, length(files), bytes_done, total, as.numeric(difftime(now, t0, units = "secs")),
+                               counts[["uploaded"]], counts[["failed"]]))
       }
     }
+    lost <- function(k) {             # files that won't go through this time
+      counts[["failed"]] <<- counts[["failed"]] + length(k); failed <<- c(failed, files[k])
+      n_done <<- n_done + length(k); bytes_done <<- bytes_done + sum(sizes[k])
+    }
+    for (b in .batches(sizes)) {
+      types <- unname(vapply(files[b], .file_type, ""))
+      links <- rep(NA_character_, length(b))
+      for (ty in unique(types)) {
+        k <- which(types == ty)
+        got <- if (batch_ok) tryCatch(.svc_links(svc, base, basename(files[b[k]]), ty), error = function(e) e) else NULL
+        if (inherits(got, "error")) { .log(logp, files[b[k]], "PRESIGN", "FAIL", conditionMessage(got)); next }
+        if (is.null(got)) {
+          batch_ok <<- FALSE          # an older service: one link per file, as before
+          for (kk in k) links[kk] <- tryCatch(.svc_link(svc, base, basename(files[b[kk]]), ty),
+                                              error = function(e) { .log(logp, files[b[kk]], "PRESIGN", "FAIL", conditionMessage(e)); NA })
+        } else links[k] <- unname(got[basename(files[b[k]])])
+      }
+      go <- which(!is.na(links) & grepl("^https?://", links, ignore.case = TRUE))
+      lost(b[setdiff(seq_along(b), go)])
+      if (length(go)) {
+        res <- .put_many(links[go], files[b[go]], types[go], parallel, on_ok = function(j) {
+          f <- files[b[go[j]]]
+          .log(logp, f, "UPLOAD", "OK")
+          counts[["uploaded"]] <<- counts[["uploaded"]] + 1
+          n_done <<- n_done + 1; bytes_done <<- bytes_done + sizes[b[go[j]]]
+          tick()
+        })
+        bad <- which(!res$ok)
+        for (j in bad) .log(logp, files[b[go[j]]], "UPLOAD", "FAIL", res$why[j])
+        lost(b[go[bad]])
+      }
+      tick()
+    }
+    if (length(files)) tick(TRUE)
     list(counts = counts, failed = failed)
   }
-  r <- run_pass(files, parallel, 25)
+  r <- run_pass(files, parallel)
   counts <- r$counts
   if (length(r$failed)) {
     # a slow or patchy connection: one more go at the files that failed, one at a time
     n <- length(r$failed)
     message("\n", n, if (n == 1) " file" else " files", " didn't go through (usually a dropped connection). Trying ",
             if (n == 1) "it" else "them", " again, one at a time ...")
-    again <- run_pass(r$failed, 1, 10)
+    again <- run_pass(r$failed, 1)
     counts[["uploaded"]] <- counts[["uploaded"]] + again$counts[["uploaded"]]
-    counts[["already there"]] <- counts[["already there"]] + again$counts[["already there"]]
     counts[["failed"]] <- length(again$failed)
+    r$failed <- again$failed
   }
   shown <- counts[counts > 0]
   message("\nFinished: ", paste(shown, names(shown), collapse = ", "), "\nLog: ", logp)
   if (counts[["failed"]]) {
-    message(counts[["failed"]], if (counts[["failed"]] == 1) " file" else " files",
-            " still didn't go through. Nothing is lost: run the same command again later, ",
+    why <- .failure_reason(logp, basename(r$failed))
+    message(counts[["failed"]], if (counts[["failed"]] == 1) " file" else " files", " still didn't go through",
+            if (nzchar(why)) paste0(" (", why, ")"), ". Nothing is lost: run the same command again later, ",
             "and only those files are tried. If they keep failing, a slower but steadier upload often helps: parallel = 2")
   } else {
     message("Everything is uploaded.")
@@ -428,14 +541,7 @@ cehbio_uploaded_files <- function(deployment, data_type = "snapshot_images", nam
   base <- list(country = tolower(d$country_code), deployment = d$deployment_id, data_type = data_type)
   message("Listing ", d$deployment_id, " (", d$location_name %||% "", "), ", data_type,
           if (nzchar(name_prefix)) paste0(", names starting '", name_prefix, "'") else "", "...")
-  files <- list(); token <- ""
-  repeat {
-    r <- .retry(function() .svc_post(svc, "list-files/", c(base, list(name_prefix = name_prefix, continuation_token = token))))
-    files <- c(files, r$files)
-    token <- r[["next"]] %||% ""
-    if (!nzchar(token)) break
-    message("  ", length(files), " files so far...")
-  }
+  files <- .svc_list_all(svc, base, name_prefix, say = function(n) message("  ", n, " files so far..."))
   t <- data.frame(filename = vapply(files, function(f) f$filename, ""),
                   size = vapply(files, function(f) as.numeric(f$size %||% NA), 0),
                   stored = vapply(files, function(f) f$stored %||% "", ""), stringsAsFactors = FALSE)

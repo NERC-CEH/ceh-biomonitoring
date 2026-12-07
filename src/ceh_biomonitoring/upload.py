@@ -10,17 +10,24 @@ service calls; improvements: hidden password, .JPG/.WAV found too, one log folde
 
 Resuming: every file is logged as it goes. Run the same command again and files already
 uploaded are skipped.
+
+Speed: what's already stored is checked once for the whole deployment (1,000 names per request), and
+upload links come in batches of up to 500 files, so a card with 100,000 small files needs a few
+hundred requests to the service, not 200,000. Older services without batch links still work, one
+link per file.
 """
 from __future__ import annotations
 
 import csv
 import getpass
+import json
 import sys
 import mimetypes
 import os
 import random
 import threading
 import time
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
@@ -32,6 +39,9 @@ IMAGE_TYPES = ("snapshot_images",)
 EXTENSIONS = {"snapshot_images": (".jpg", ".jpeg")}
 DEFAULT_AUDIO = (".wav",)
 SALTMARSH = "united kingdom (saltmarsh soundscapes)"
+BATCH_FILES = 500                           # upload links asked for at once ...
+BATCH_BYTES = 5 * 1024 ** 3                 # ... and at most this much data, so the links don't expire first
+PROGRESS_SECONDS = 30                       # how often to say how it's going
 _lock = threading.Lock()
 
 
@@ -43,11 +53,15 @@ class Refused(RuntimeError):
     """The upload service said no (e.g. a deployment this login can't use): trying again won't help."""
 
 
+class NotOffered(RuntimeError):
+    """The upload service doesn't have this request (an older version): trying again won't help."""
+
+
 def _retry(fn, attempts=5, base=2.0):
     for i in range(attempts):
         try:
             return fn()
-        except (Refused, PermissionError):
+        except (Refused, PermissionError, NotOffered):
             raise
         except Exception:  # noqa: BLE001
             if i == attempts - 1:
@@ -58,9 +72,14 @@ def _retry(fn, attempts=5, base=2.0):
 class UploadService:
     def __init__(self, url: str, username: str, password: str):
         import requests
+        from requests.adapters import HTTPAdapter
         self.url, self.http = url.rstrip("/") + "/", requests.Session()
+        pool = HTTPAdapter(pool_connections=4, pool_maxsize=64)   # enough connections for --parallel uploads
+        self.http.mount("https://", pool)
+        self.http.mount("http://", pool)
         self.auth = {"username": username, "password": password}
         self._deps = None                  # the deployments, once fetched by login()
+        self.batch_links = True            # False once we know the service can only give one link per request
 
     def _post(self, path: str, fields: dict):
         r = self.http.post(self.url + path, data={**fields, **self.auth}, timeout=300)
@@ -72,6 +91,8 @@ class UploadService:
             except ValueError:
                 why = r.text
             raise Refused(str(why)[:500])
+        if r.status_code in (404, 405):
+            raise NotOffered(f"HTTP {r.status_code} at {path}")
         if r.status_code >= 400:
             raise RuntimeError(f"HTTP {r.status_code} at {path}: {r.text[:500]}")
         try:
@@ -107,6 +128,25 @@ class UploadService:
                 progress(len(out))
             if not token:
                 return out
+
+    def stored_files(self, base: dict, progress=None) -> dict[str, int]:
+        """Everything already stored for this deployment and data type: {file name: size in bytes}."""
+        return {f["filename"]: int(f.get("size") or 0) for f in self.list_files(base, progress=progress)}
+
+    def upload_links(self, base: dict, filenames: list[str], file_type: str) -> dict[str, str] | None:
+        """Upload links for many files in one request, or None if this service can't do that (older version)."""
+        if not self.batch_links:
+            return None
+        fields = {**base, "filenames": json.dumps(filenames), "file_type": file_type}
+        try:
+            d = _retry(lambda: self._post("generate-presigned-urls/", fields))
+        except NotOffered:
+            self.batch_links = False
+            return None
+        urls = d.get("urls") if isinstance(d, dict) else None
+        if not isinstance(urls, dict):
+            raise RuntimeError(f"Unexpected reply from generate-presigned-urls: {str(d)[:300]}")
+        return urls
 
     def download_link(self, base: dict, filename: str) -> str:
         return _retry(lambda: self._post("download-link/", {**base, "filename": filename}))["url"]
@@ -153,6 +193,12 @@ def log_path(log_dir: Path, bucket: str, dep: str, data_type: str) -> Path:
 
 
 def log(path: Path, local: Path, stage: str, status: str, detail: str = "") -> None:
+    log_many(path, [local], stage, status, detail)
+
+
+def log_many(path: Path, locals_: list[Path], stage: str, status: str, detail: str = "") -> None:
+    if not locals_:
+        return
     with _lock:
         new = not path.exists()
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -160,7 +206,8 @@ def log(path: Path, local: Path, stage: str, status: str, detail: str = "") -> N
             w = csv.writer(f)
             if new:
                 w.writerow(["timestamp_utc", "local_path", "filename", "stage", "status", "detail"])
-            w.writerow([_now(), str(local), local.name, stage, status, detail[:1000]])
+            now = _now()
+            w.writerows([now, str(p), p.name, stage, status, detail[:1000]] for p in locals_)
 
 
 def already_uploaded(path: Path) -> set[str]:
@@ -168,29 +215,26 @@ def already_uploaded(path: Path) -> set[str]:
         return set()
     try:
         with open(path, newline="", encoding="utf-8") as f:
-            return {r["filename"] for r in csv.DictReader(f) if r.get("stage") == "UPLOAD" and r.get("status") == "OK"}
+            return {r["filename"] for r in csv.DictReader(f) if r.get("status") == "OK" and (
+                r.get("stage") == "UPLOAD" or (r.get("stage") == "CHECK_REMOTE" and r.get("detail") == "exists=True"))}
     except Exception:  # noqa: BLE001 - a damaged log just disables resuming
         return set()
 
 
-def upload_one(svc: UploadService, base: dict, path: Path, logp: Path, check_remote: bool) -> str:
-    file_type = mimetypes.guess_type(str(path))[0] or "application/octet-stream"
-    if check_remote:
+def file_type(path: Path) -> str:
+    return mimetypes.guess_type(str(path))[0] or "application/octet-stream"
+
+
+def upload_one(svc: UploadService, base: dict, path: Path, logp: Path, link: str | None = None) -> str:
+    """Send one file. The link comes from a batch; it's asked for here only from an older service."""
+    if link is None:
         try:
-            if svc.exists(base, path.name):
-                log(logp, path, "CHECK_REMOTE", "OK", "exists=True")
-                return "already there"
-            log(logp, path, "CHECK_REMOTE", "OK", "exists=False")
-        except Exception as e:  # noqa: BLE001 - try the upload anyway
-            log(logp, path, "CHECK_REMOTE", "FAIL", str(e))
+            link = svc.upload_link(base, path.name, file_type(path))   # the link itself is never logged
+        except Exception as e:  # noqa: BLE001
+            log(logp, path, "PRESIGN", "FAIL", str(e))
+            return "failed"
     try:
-        link = svc.upload_link(base, path.name, file_type)
-        log(logp, path, "PRESIGN", "OK")              # the link itself is not logged
-    except Exception as e:  # noqa: BLE001
-        log(logp, path, "PRESIGN", "FAIL", str(e))
-        return "failed"
-    try:
-        svc.put(link, path, file_type)
+        svc.put(link, path, file_type(path))
         log(logp, path, "UPLOAD", "OK")
         return "uploaded"
     except Exception as e:  # noqa: BLE001
@@ -327,6 +371,9 @@ def run(args, settings) -> None:
         before = len(files)
         files = [f for f in files if f.name not in done]
         print(f"\nResuming: {before - len(files)} files already uploaded earlier, {len(files)} still to do.")
+    base = {"name": name, "country": bucket, "deployment": dep_id, "data_type": data_type}
+    if files and not args.skip_remote_check and bucket != "test-upload":
+        files = skip_stored(svc, base, files, logp)
     if args.test or (not args.yes and _ask("\nTry 10 random files first as a test? (yes/no)", "no").lower().startswith("y")):
         files = random.sample(files, k=min(10, len(files)))
         print(f"Test run with {len(files)} files.")
@@ -340,14 +387,13 @@ def run(args, settings) -> None:
         print("Cancelled.")
         return
 
-    base = {"name": name, "country": bucket, "deployment": dep_id, "data_type": data_type}
-    counts, failed = upload_all(svc, base, files, logp, not args.skip_remote_check, args.parallel)
+    counts, failed = upload_all(svc, base, files, logp, args.parallel)
     if failed:
         # a slow or patchy connection: one more go at the files that failed, one at a time
         n = len(failed)
         print(f"\n{_files(n)} didn't go through (usually a dropped connection). Trying "
               f"{'it' if n == 1 else 'them'} again, one at a time ...", flush=True)
-        again, failed = upload_all(svc, base, failed, logp, not args.skip_remote_check, 1, every=10)
+        again, failed = upload_all(svc, base, failed, logp, 1)
         counts["uploaded"] = counts.get("uploaded", 0) + again.get("uploaded", 0)
         counts["already there"] = counts.get("already there", 0) + again.get("already there", 0)
         counts["failed"] = len(failed)
@@ -366,24 +412,126 @@ def _files(n: int) -> str:
     return f"{n} file" if n == 1 else f"{n} files"
 
 
-def upload_all(svc, base, files, logp, check_remote, parallel, every=25):
-    """Upload files, saying how it's going. Returns (counts, the files that failed)."""
+def skip_stored(svc, base, files: list[Path], logp: Path) -> list[Path]:
+    """Drop files already on the UKCEH store (same name and size), checked once for the whole deployment."""
+    print("\nChecking what's already on the UKCEH store for this deployment ...", flush=True)
+    seen = [0]
+
+    def said(n):
+        if n - seen[0] >= 20000:
+            seen[0] = n
+            print(f"  {n:,} stored files listed so far ...", flush=True)
+    try:
+        stored = svc.stored_files(base, progress=said)
+    except Exception as e:  # noqa: BLE001 - not fatal: the upload log still stops repeats from this computer
+        print(f"  Couldn't check ({str(e)[:200]}). Carrying on: files in this computer's upload log are still skipped.")
+        return files
+    there = [f for f in files if f.name in stored and stored[f.name] == _size(f)]
+    if there:
+        log_many(logp, there, "CHECK_REMOTE", "OK", "exists=True")
+        print(f"  {len(there):,} of these files are already there: skipped.")
+    else:
+        print("  None of these files are there yet.")
+    keep = set(there)
+    return [f for f in files if f not in keep]
+
+
+def _size(p: Path) -> int:
+    try:
+        return p.stat().st_size
+    except OSError:
+        return 0
+
+
+def batches(files: list[Path], max_files: int | None = None, max_bytes: int | None = None) -> list[list[Path]]:
+    """Groups of files to ask for upload links for at once."""
+    max_files, max_bytes = max_files or BATCH_FILES, max_bytes or BATCH_BYTES
+    out, cur, size = [], [], 0
+    for f in files:
+        n = _size(f)
+        if cur and (len(cur) >= max_files or size + n > max_bytes):
+            out.append(cur)
+            cur, size = [], 0
+        cur.append(f)
+        size += n
+    if cur:
+        out.append(cur)
+    return out
+
+
+def _duration(seconds: float) -> str:
+    m = max(1, round(seconds / 60))
+    return f"{m} min" if m < 60 else f"{m // 60} h {m % 60} min"
+
+
+def progress_line(i: int, n: int, done_bytes: int, total_bytes: int, seconds: float, counts: dict) -> str:
+    """'  1,234 of 100,000 files, 2.4 of 400.0 GB (85 MB/s, about 1 h 18 min left): 1,230 uploaded, 4 to try again'"""
+    gb = lambda b: f"{b / 1e9:.1f}"
+    head = f"  {i:,} of {n:,} files, {gb(done_bytes)} of {gb(total_bytes)} GB"
+    if i < n and seconds > 5 and done_bytes:
+        rate = done_bytes / seconds
+        head += f" ({rate / 1e6:.0f} MB/s, about {_duration((total_bytes - done_bytes) / rate)} left)"
+    elif i == n and seconds > 60:
+        head += f" in {_duration(seconds)}"
+    parts = [f"{counts.get('uploaded', 0):,} uploaded"]
+    if counts.get("failed"):
+        parts.append(f"{counts['failed']:,} to try again")
+    return head + ": " + ", ".join(parts)
+
+
+def upload_all(svc, base, files, logp, parallel):
+    """Upload files, saying how it's going. Links are asked for a batch at a time, one batch ahead, so the
+    uploads never wait for them. Returns (counts, the files that failed)."""
     counts: dict[str, int] = {}
-    failed = []
+    failed: list[Path] = []
+    total = sum(_size(f) for f in files)
+    done = {"n": 0, "bytes": 0}
+    t0 = last = time.monotonic()
+
+    def finished(path, result):
+        nonlocal last
+        counts[result] = counts.get(result, 0) + 1
+        done["n"] += 1
+        done["bytes"] += _size(path)
+        if result == "failed":
+            failed.append(path)
+        now = time.monotonic()
+        if now - last >= PROGRESS_SECONDS or done["n"] == len(files):
+            last = now
+            print(progress_line(done["n"], len(files), done["bytes"], total, now - t0, counts), flush=True)
+
+    def links_for(group):
+        """{file: link or None}; a file with no link at all is logged and counted as failed here."""
+        links: dict[Path, str | None] = {}
+        by_type: dict[str, list[Path]] = {}
+        for f in group:
+            by_type.setdefault(file_type(f), []).append(f)
+        for ftype, paths in by_type.items():
+            try:
+                got = svc.upload_links(base, [p.name for p in paths], ftype)
+            except Exception as e:  # noqa: BLE001
+                log_many(logp, paths, "PRESIGN", "FAIL", str(e))
+                for p in paths:
+                    finished(p, "failed")
+                continue
+            for p in paths:
+                links[p] = None if got is None else got.get(p.name)
+        return links
+
     with ThreadPoolExecutor(max_workers=max(1, parallel)) as pool:
-        futs = {pool.submit(upload_one, svc, base, f, logp, check_remote): f for f in files}
-        for i, fut in enumerate(as_completed(futs), 1):
-            r = fut.result()
-            counts[r] = counts.get(r, 0) + 1
-            if r == "failed":
-                failed.append(futs[fut])
-            if i % every == 0 or i == len(futs):
-                parts = [f"{counts.get('uploaded', 0)} uploaded"]
-                if counts.get("already there"):
-                    parts.append(f"{counts['already there']} already there")
-                if counts.get("failed"):
-                    parts.append(f"{counts['failed']} to try again")
-                print(f"  {i} of {len(futs)} files: " + ", ".join(parts), flush=True)
+        waiting: deque = deque()
+
+        def collect(futs):
+            for fut in as_completed(futs):
+                finished(futs[fut], fut.result())
+        for group in batches(files):
+            links = links_for(group)
+            waiting.append({pool.submit(upload_one, svc, base, f, logp, link): f for f in group if f in links
+                            for link in [links[f]]})
+            if len(waiting) > 1:           # keep one batch queued behind the one being sent
+                collect(waiting.popleft())
+        while waiting:
+            collect(waiting.popleft())
     return counts, failed
 
 

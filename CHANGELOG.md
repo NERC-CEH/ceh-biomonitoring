@@ -1,5 +1,16 @@
 # Changes
 
+## Unreleased
+
+**Uploads: much faster for cards with many files**
+- What's already on the UKCEH store is checked once for the whole deployment (1,000 names per request) before uploading, not with one question per file. Files there with the same name and size are skipped, and noted in the upload log, so they're skipped from then on.
+- Upload links come in batches of up to 500 files (or 5 GB), not one request per file, and the next batch is ready before the last one finishes. A card with 100,000 files now needs a few hundred requests to the upload service instead of about 200,000. In a test against a stand-in service as slow as the real one, 300 small files took 7 seconds instead of 3.5 minutes.
+- R: uploads keep `parallel` files going all the time, instead of sending 5 and waiting for the slowest before the next 5.
+- Default `--parallel` (R: `parallel`) is now 8. On a patchy connection, 2 is still steadier.
+- Progress every 30 seconds: files and GB done, speed and about how long is left, e.g. `1,234 of 100,000 files, 2.4 of 400.0 GB (86 MB/s, about 1 h 18 min left): 1,230 uploaded`.
+- R now says why files failed (e.g. "the connection dropped or was too slow"), as Python already did.
+- Works with older upload services too (one link per file, as before).
+
 ## 0.5.0 (5 December 2026)
 
 **Moths: a second, more accurate way to name the species (MAMBO v3)**

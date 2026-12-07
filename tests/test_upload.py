@@ -22,6 +22,8 @@ class FakeService:
     stored: set = set()
     fail_once: set = set()
     fail_always: set = set()
+    batch = True                 # False: an older service, one link per request
+    requests: list = []          # (kind, how many files)
 
     def __init__(self, url, username, password):
         self.password = password
@@ -29,10 +31,20 @@ class FakeService:
     def deployments(self):
         return DEPLOYMENTS
 
-    def exists(self, base, filename):
-        return filename in FakeService.stored
+    def stored_files(self, base, progress=None):
+        FakeService.requests.append(("list", len(FakeService.stored)))
+        return {n: 20_000 for n in FakeService.stored}
+
+    def upload_links(self, base, filenames, file_type):
+        if not FakeService.batch:
+            return None
+        FakeService.requests.append(("links", len(filenames)))
+        for n in filenames:
+            FakeService.calls.append((base["country"], base["deployment"], base["data_type"], n))
+        return {n: f"https://example.invalid/put/{n}?X-Amz-Signature=SECRET" for n in filenames}
 
     def upload_link(self, base, filename, file_type):
+        FakeService.requests.append(("link", 1))
         FakeService.calls.append((base["country"], base["deployment"], base["data_type"], filename))
         return f"https://example.invalid/put/{filename}?X-Amz-Signature=SECRET"
 
@@ -48,7 +60,7 @@ class FakeService:
 @pytest.fixture
 def setup(tmp_path, monkeypatch):
     FakeService.calls, FakeService.stored, FakeService.fail_once = [], set(), {"IMG_0002.JPG"}
-    FakeService.fail_always = set()
+    FakeService.fail_always, FakeService.batch, FakeService.requests = set(), True, []
     monkeypatch.setattr(upload, "UploadService", FakeService)
     monkeypatch.setenv("CEHBIO_UPLOAD_USER", "partner")
     monkeypatch.setenv("CEHBIO_UPLOAD_PASSWORD", "hunter2")
@@ -176,3 +188,53 @@ def test_a_refusal_is_said_plainly_and_not_retried(monkeypatch):
     with pytest.raises(upload.Refused, match="can't upload to dep000001"):
         svc.upload_link({}, "IMG_1.jpg", "image/jpeg")
     assert len(calls) == 1
+
+
+def test_whole_card_checked_once_and_links_come_in_batches(setup, monkeypatch, capsys):
+    s, args, tmp = setup
+    FakeService.fail_once = set()
+    FakeService.stored = {"IMG_0001.jpg"}                       # already there (same size), but not in this computer's log
+    monkeypatch.setattr(upload, "BATCH_FILES", 1)
+    upload.run(args, s)
+    out = capsys.readouterr().out
+    assert "1 of these files are already there: skipped." in out
+    assert [c[3] for c in FakeService.calls] == ["IMG_0002.JPG", "IMG_0003.jpeg"]
+    assert FakeService.requests == [("list", 1), ("links", 1), ("links", 1)]     # one listing, one link batch per group
+    assert FakeService.stored == {"IMG_0001.jpg", "IMG_0002.JPG", "IMG_0003.jpeg"} and "Everything is uploaded." in out
+    FakeService.requests = []
+    args.skip_remote_check = True                               # the log alone still stops repeats
+    upload.run(args, s)
+    assert FakeService.requests == [] and "Nothing left to upload." in capsys.readouterr().out
+
+
+def test_an_older_service_still_works_one_link_per_file(setup):
+    s, args, _ = setup
+    FakeService.batch = False
+    upload.run(args, s)
+    assert FakeService.stored == {"IMG_0001.jpg", "IMG_0002.JPG", "IMG_0003.jpeg"}
+    assert [r for r in FakeService.requests if r[0] != "list"] == [("link", 1)] * 4      # 0002 failed once: asked again
+
+
+def test_a_service_without_batch_links_is_asked_only_once(monkeypatch):
+    svc = upload.UploadService("http://127.0.0.1:9/", "u", "p")
+    calls = []
+
+    class Reply:
+        status_code, text = 404, "Not Found"
+
+    monkeypatch.setattr(svc.http, "post", lambda *a, **k: calls.append(1) or Reply())
+    assert svc.upload_links({}, ["a.wav"], "audio/wav") is None and not svc.batch_links
+    assert svc.upload_links({}, ["b.wav"], "audio/wav") is None and len(calls) == 1, "not retried, not asked again"
+
+
+def test_batches_and_progress_line(tmp_path):
+    files = []
+    for i, size in enumerate([10, 10, 10, 50]):
+        f = tmp_path / f"{i}.wav"
+        f.write_bytes(b"x" * size)
+        files.append(f)
+    assert [len(b) for b in upload.batches(files, max_files=2, max_bytes=1000)] == [2, 2]
+    assert [len(b) for b in upload.batches(files, max_files=10, max_bytes=40)] == [3, 1]
+    line = upload.progress_line(1234, 100000, 2_400_000_000, 400_000_000_000, 28.0, {"uploaded": 1230, "failed": 4})
+    assert line.startswith("  1,234 of 100,000 files, 2.4 of 400.0 GB (86 MB/s, about ") and line.endswith("left): 1,230 uploaded, 4 to try again")
+    assert upload.progress_line(5, 5, 10**9, 10**9, 4000, {"uploaded": 5}) == "  5 of 5 files, 1.0 of 1.0 GB in 1 h 7 min: 5 uploaded"

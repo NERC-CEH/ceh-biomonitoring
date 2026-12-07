@@ -12,7 +12,7 @@ cehbio_upload(
   name = NULL,
   test = NULL,
   yes = FALSE,
-  parallel = 5,
+  parallel = 8,
   check_remote = TRUE,
   log_dir = NULL
 )
@@ -30,9 +30,10 @@ cehbio_upload(
 
 \item{yes}{don't ask for confirmation}
 
-\item{parallel}{files at once}
+\item{parallel}{files at once (8; 2 on a patchy connection)}
 
-\item{check_remote}{ask the service whether each file is already there}
+\item{check_remote}{first check, for the whole deployment at once, which files are already on the UKCEH store
+(files in this computer's upload log are skipped either way)}
 
 \item{log_dir}{where to keep the upload log}
 }

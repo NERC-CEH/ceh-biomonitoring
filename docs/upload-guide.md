@@ -125,7 +125,8 @@ Big deployments take a while to list: the store sends 1,000 files at a time. `--
 
 - **Your files are never changed, moved or deleted.** The tool only reads them.
 - **Interrupted?** If your computer goes to sleep, loses its connection or you close the window, just run `cehbio upload` again with the same answers. It carries on where it left off.
-- **Nothing is uploaded twice.** Files already on the UKCEH data store are skipped.
+- **Nothing is uploaded twice.** Before it starts, the tool checks which files are already on the UKCEH data store, for the whole deployment at once (a few minutes for 100,000 files), and skips them.
+- **How long it takes:** mostly your internet speed. Every 30 seconds it says how much is done, the speed and about how long is left. A big card (hundreds of GB) on fast broadband takes a few hours; leave the computer on and stop it from going to sleep.
 - **What gets uploaded:** for images, `.jpg` files; for sound, `.wav` files. Other files, very small or empty files (under 10 KB) and the recycle bin are ignored. **Zip files are not uploaded**: unzip them first.
 - **A record of every upload is kept for you.** Every file is logged in a spreadsheet (`.csv`) in the `ceh-biomonitoring-results\upload_logs` folder inside your user folder, e.g. `C:\Users\you\ceh-biomonitoring-results\upload_logs` (if you first used the tool before November 2026: `C:\Users\you\ceh-biomonitoring\outputs\upload_logs`). If you contact us about an upload, it helps to attach this log.
 - **Updating the tool:** occasionally we may ask you to update. Run the installer again (Part 1, step 2), from the newest pack or download.
@@ -140,7 +141,7 @@ Big deployments take a while to list: the store sends 1,000 files at a time. `--
 - Check you've copied the username and password exactly, from the two separate emails we sent.
 
 **Some files failed to upload.**
-This is usually a short break in the internet connection or the upload service. The tool already tried them again once. Run `cehbio upload` again with the same answers; only the failed files are tried. **On a slow or patchy connection** (rural broadband, mobile data), send fewer files at once: `cehbio upload --parallel 2` (slower, but steadier; in R, `cehbio_upload(parallel = 2)`). If they still fail a few hours later, email [alyduf@ceh.ac.uk](mailto:alyduf@ceh.ac.uk) and attach the upload log (see [Good to know](#good-to-know)).
+This is usually a short break in the internet connection or the upload service. The tool already tried them again once. Run `cehbio upload` again with the same answers; only the failed files are tried. **On a slow or patchy connection** (rural broadband, mobile data), send fewer files at once: `cehbio upload --parallel 2` (slower, but steadier; in R, `cehbio_upload(parallel = 2)`). The default is 8. If they still fail a few hours later, email [alyduf@ceh.ac.uk](mailto:alyduf@ceh.ac.uk) and attach the upload log (see [Good to know](#good-to-know)).
 
 **My deployment isn't in the list.**
 You only see the deployments given to your login. If it's one UKCEH set up for you, email us and we'll add it to your login (no new login needed; it appears within a minute). If it's new, ask for it with `cehbio deployments request`: see [Setting up your sites](setting-up-sites.md). Once UKCEH has approved your request, it's yours and appears in the list. Never upload it to another deployment: the service refuses deployments that aren't yours.
