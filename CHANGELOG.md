@@ -1,5 +1,12 @@
 # Changes
 
+## Unreleased
+
+**Uploads from R: fixes for big cards**
+- R uploads of more than about 128 files at a time stopped with "all 128 connections are in use" (0.5.1): every file in a batch was opened at once. Now only `parallel` files are sent at a time, each opened only when its turn comes. Tested with 1,200 files to the UKCEH store.
+- Files up to 256 MB are read just before they're sent, so a dropped connection is resent by itself instead of failing the file.
+- A failed file could stop the whole R upload with "no applicable method for 'conditionMessage'" (also in 0.5.0 and earlier). It is now retried as it should be.
+
 ## 0.5.1 (7 December 2026)
 
 **Uploads: much faster for cards with many files**

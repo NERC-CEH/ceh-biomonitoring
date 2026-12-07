@@ -28,6 +28,9 @@ class Fake(BaseHTTPRequestHandler):
     fail_once: set = set()
     seen_fields: list = []
     batch = True                  # False: an older service without batch upload links (404)
+    put_delay = 0.0               # seconds each upload takes
+    lock = threading.Lock()
+    now = most = 0                # uploads going at once, now and at most
 
     def log_message(self, *a):
         pass
@@ -79,6 +82,19 @@ class Fake(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_PUT(self):
+        with Fake.lock:
+            Fake.now += 1
+            Fake.most = max(Fake.most, Fake.now)
+        try:
+            if Fake.put_delay:
+                import time
+                time.sleep(Fake.put_delay)
+            self._put()
+        finally:
+            with Fake.lock:
+                Fake.now -= 1
+
+    def _put(self):
         n = int(self.headers.get("Content-Length", 0))
         data = self.rfile.read(n)
         name = urllib.parse.unquote(self.path.split("/put/")[1].split("?")[0])
@@ -92,6 +108,7 @@ class Fake(BaseHTTPRequestHandler):
 @pytest.fixture
 def service(tmp_path, monkeypatch):
     Fake.stored, Fake.fail_once, Fake.seen_fields, Fake.batch = {}, {"IMG_0002.JPG"}, [], True
+    Fake.put_delay, Fake.now, Fake.most = 0.0, 0, 0
     srv = ThreadingHTTPServer(("127.0.0.1", 0), Fake)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     creds = tmp_path / "credentials.json"
@@ -224,3 +241,19 @@ def test_list_and_download_stored_files_from_r_and_python(service, tmp_path):
     names = [f["filename"] for f in uploaded.list_files(svc, dep, "snapshot_images", quiet=True)]
     assert names == sorted(["IMG_0001.jpg", "IMG_0002.JPG", "IMG_0003.jpeg", "IMG_0004.jpg"])
     assert [f["filename"] for f in uploaded.list_files(svc, dep, "snapshot_images", "IMG_0004", quiet=True)] == ["IMG_0004.jpg"]
+
+
+
+def test_r_sends_only_parallel_files_at_once_and_leaves_none_open(service):
+    """Grace's 0.5.1 upload: R tried to open every file in a batch at once and hit R's 128-file limit."""
+    card, logs = service
+    Fake.fail_once, Fake.put_delay = set(), 0.02
+    for i in range(200):
+        (card / "DCIM" / f"BULK_{i:03d}.jpg").write_bytes(b"z" * 12_000)
+    code = (f'cehbio::cehbio_upload(folder = "{card.as_posix()}", country = "thailand", deployment = "Doi Suthep", '
+            f'data_type = "snapshot_images", name = "Jo Bloggs", test = FALSE, yes = TRUE, parallel = 3, '
+            f'log_dir = "{logs.as_posix()}"); cat("open:", nrow(showConnections()))')
+    r = subprocess.run([RSCRIPT, "-e", code], capture_output=True, text=True)
+    assert r.returncode == 0 and "Everything is uploaded." in r.stderr, r.stderr[-1500:]
+    assert len(Fake.stored) == 204 and r.stdout.strip() == "open: 0"
+    assert Fake.most <= 3, f"{Fake.most} uploads at once"

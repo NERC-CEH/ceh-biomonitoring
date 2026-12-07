@@ -10,6 +10,7 @@
 .BATCH_FILES <- 500                 # upload links asked for at once ...
 .BATCH_BYTES <- 5 * 1024^3          # ... and at most this much data, so the links don't expire first
 .PROGRESS_SECONDS <- 30             # how often to say how it's going
+.IN_MEMORY_BYTES <- 256 * 1024^2    # files up to this size are read just before sending, so curl can resend them
 
 .saved_login <- function() {
   f <- .credentials_file()
@@ -247,26 +248,57 @@
 }
 
 # PUT files, `parallel` at a time (the next starts as soon as one finishes), each to its own upload link.
-# A file is opened only when its turn comes. on_ok(j) is called as each one gets through.
+# Only `parallel` uploads are ever handed to curl at once (its own connection limit doesn't stop it starting
+# them all, and R can have only 128 files open). Files up to .IN_MEMORY_BYTES are read just before they're sent,
+# so curl can send one again by itself if a connection drops; bigger ones are streamed and closed once read.
+# on_ok(j) is called as each one gets through.
 .put_many <- function(links, files, types, parallel = 8, on_ok = function(j) NULL, tries = 5) {
   ok <- rep(FALSE, length(files)); why <- rep("", length(files))
   for (attempt in seq_len(tries)) {
-    todo <- which(!ok)
-    if (!length(todo)) break
+    queue <- which(!ok)
+    if (!length(queue)) break
     if (attempt > 1) Sys.sleep(min(60, 2 * 2^(attempt - 2)))
-    pool <- curl::new_pool(total_con = max(1, parallel), host_con = max(1, parallel))
-    for (i in todo) local({
-      i <- i
-      con <- NULL
+    pool <- curl::new_pool()
+    start_next <- function() {
+      if (!length(queue)) return(invisible())
+      i <- queue[1]
+      queue <<- queue[-1]
+      send(i)
+    }
+    send <- function(i) {
+      con <- NULL; read_all <- FALSE
       shut <- function() if (!is.null(con)) { close(con); con <<- NULL }
-      h <- curl::new_handle(upload = TRUE, infilesize_large = file.size(files[i]), customrequest = "PUT", timeout = 3600,
-                            readfunction = function(n) { if (is.null(con)) con <<- file(files[i], "rb"); readBin(con, raw(), n) })
+      size <- file.size(files[i])
+      h <- if (!is.na(size) && size <= .IN_MEMORY_BYTES) {
+        body <- tryCatch(readBin(files[i], raw(), size), error = function(e) NULL)
+        if (is.null(body) || length(body) != size) {
+          why[i] <<- "couldn't read the file"; start_next(); return(invisible())
+        }
+        curl::new_handle(customrequest = "PUT", postfields = body, timeout = 3600)
+      } else {
+        curl::new_handle(upload = TRUE, infilesize_large = size, customrequest = "PUT", timeout = 3600,
+                         readfunction = function(n) {
+                           if (read_all) return(raw())
+                           if (is.null(con)) con <<- file(files[i], "rb")
+                           x <- readBin(con, raw(), n)
+                           if (length(x) < n) { read_all <<- TRUE; shut() }
+                           x
+                         })
+      }
       curl::handle_setheaders(h, "Content-Type" = types[i])
       if (.Platform$OS.type == "windows") curl::handle_setopt(h, ssl_options = 2)
       curl::curl_fetch_multi(links[i], handle = h, pool = pool,
-        done = function(r) { shut(); if (r$status_code < 400) { ok[i] <<- TRUE; on_ok(i) } else why[i] <<- sprintf("upload failed HTTP %d", r$status_code) },
-        fail = function(e) { shut(); why[i] <<- conditionMessage(e) })
-    })
+        done = function(r) {
+          shut()
+          if (r$status_code < 400) { ok[i] <<- TRUE; on_ok(i) } else why[i] <<- sprintf("upload failed HTTP %d", r$status_code)
+          start_next()
+        },
+        fail = function(e) {   # curl gives the reason as text (or, in some versions, a condition)
+          shut(); why[i] <<- if (inherits(e, "condition")) conditionMessage(e) else paste(as.character(e), collapse = " ")
+          start_next()
+        })
+    }
+    for (k in seq_len(min(max(1, parallel), length(queue)))) start_next()
     curl::multi_run(pool = pool)
   }
   list(ok = ok, why = why)
