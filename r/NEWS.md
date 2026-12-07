@@ -1,3 +1,9 @@
+# cehbio 0.5.1
+
+- `cehbio_upload()` is much faster for cards with many files: it checks what's already stored once for the whole
+  deployment, gets upload links 500 files at a time, and keeps `parallel` files (now 8) going all the time. It says
+  how it's going every 30 seconds (GB done, speed, time left), and why any files failed.
+
 # cehbio 0.5.0
 
 - `cehbio_install()` sets up Python 3.14 (was 3.11). A toolkit installed on an older Python is rebuilt once,

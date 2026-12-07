@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.5.1 (7 December 2026)
 
 **Uploads: much faster for cards with many files**
 - What's already on the UKCEH store is checked once for the whole deployment (1,000 names per request) before uploading, not with one question per file. Files there with the same name and size are skipped, and noted in the upload log, so they're skipped from then on.
