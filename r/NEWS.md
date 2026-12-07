@@ -1,3 +1,8 @@
+# cehbio 0.5.2
+
+- `cehbio_upload()`: fixes "all 128 connections are in use" on cards with many files (0.5.1), and a failed file no
+  longer stops the whole upload. Files up to 256 MB are resent by themselves if a connection drops.
+
 # cehbio 0.5.1
 
 - `cehbio_upload()` is much faster for cards with many files: it checks what's already stored once for the whole

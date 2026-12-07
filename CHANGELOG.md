@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.5.2 (7 December 2026)
 
 **Uploads from R: fixes for big cards**
 - R uploads of more than about 128 files at a time stopped with "all 128 connections are in use" (0.5.1): every file in a batch was opened at once. Now only `parallel` files are sent at a time, each opened only when its turn comes. Tested with 1,200 files to the UKCEH store.
