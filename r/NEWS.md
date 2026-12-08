@@ -1,3 +1,9 @@
+# cehbio 0.5.3
+
+- `cehbio_run(..., from = , to = , only = )`: run on some dates or file names only.
+- A full run after a `max_files` test now runs on every file (the test is put aside); running again says if files
+  have been added since.
+
 # cehbio 0.5.2
 
 - `cehbio_upload()`: fixes "all 128 connections are in use" on cards with many files (0.5.1), and a failed file no

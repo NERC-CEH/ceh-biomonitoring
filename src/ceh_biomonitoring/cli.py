@@ -184,11 +184,113 @@ def list_local(folder: Path, extensions, max_files=None) -> list[str]:
     return files[:max_files] if max_files else files
 
 
+def _list_keys(s, p, deployment, args, c, exts, max_files=None, device=None) -> tuple[list[str], str, dict]:
+    """Every file of the deployment (or the first max_files): keys, data type, where they came from."""
+    where = {}
+    if getattr(args, "folder", None):
+        folder = Path(args.folder)
+        if not folder.is_dir():
+            raise SystemExit(f"Folder not found: {folder}")
+        print(f"Listing {folder} ...", flush=True)
+        keys = list_local(folder, exts, max_files)
+        data_type, where["source"], where["folder"] = "local", "local", str(folder.resolve())
+        if not keys:
+            raise SystemExit(f"No {', '.join(exts)} files in {folder}")
+        return keys, data_type, where
+    data_type = args.data_type or (device or {}).get("data_type") or p.data_type
+    prefix = f"{deployment}/{data_type}/"
+    print(f"Listing s3://{c['bucket_code']}/{prefix} ...", flush=True)
+    keys = objectstore.list_keys(objectstore.client(s), c["bucket_code"], prefix, exts, max_keys=max_files,
+                                 progress=lambda d: print(f"  {d['matching_keys']} files found", flush=True))
+    if not keys:
+        raise SystemExit(f"No {', '.join(exts)} files under s3://{c['bucket_code']}/{prefix}")
+    return keys, data_type, where
+
+
+def _listed_keys(paths, key_field: str) -> set[str]:
+    out: set[str] = set()
+    for f in paths:
+        try:
+            out.update(json.loads(Path(f).read_text(encoding="utf-8")).get(key_field) or [])
+        except (OSError, ValueError):
+            pass
+    return out
+
+
+def _manifest(rp) -> dict:
+    try:
+        return json.loads(rp.manifest.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _set_test_aside(rp, n: int) -> Path:
+    """A full run after a --max-files test: move the test's list and parts aside, so every file is listed."""
+    import shutil
+    from datetime import datetime
+    dest = rp.working / f"test_run_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+    dest.mkdir(parents=True, exist_ok=True)
+    for d in (rp.file_lists, rp.chunks):
+        if d.exists():
+            shutil.move(str(d), str(dest / d.name))
+    (rp.root / f"{rp.root.name}_qa.json").unlink(missing_ok=True)
+    print(f"The earlier run was a test on {n} file{'s' if n != 1 else ''}: it is kept in {dest}, and every file is listed now.",
+          flush=True)
+    return dest
+
+
+def _check_earlier_list(s, p, deployment, args, c, device, rp, existing) -> None:
+    """Running again: say if the earlier list was for other dates or files, or misses files added since."""
+    from . import selection
+    man = _manifest(rp)
+    rec = man.get("selection") or {}
+    before, now = selection.Selection.from_record(rec), selection.Selection.from_args(args)
+    new_project = (f"To run on other files, give this run a new --project (e.g. --project <name>-2), "
+                   f"or delete {rp.file_lists} to list the files again (only if nothing in it has run).")
+    if (now or args.max_files) and not before.same_as(now):
+        print(f"NOTE: this deployment's files were listed before"
+              f"{' (' + before.describe(p.name) + ')' if before else ''}; that list is used, not "
+              f"{now.describe(p.name) or 'this one'}. {new_project}", flush=True)
+        return
+    if getattr(args, "no_new_check", False) or rec.get("max_files"):
+        return
+    exts = tuple(device.get("extensions") or p.extensions) if device else p.extensions
+    try:
+        keys, _, _ = _list_keys(s, p, deployment, args, c, exts, device=device)
+    except SystemExit:
+        return
+    if before:
+        keys, _ = before.apply(keys, p.name, device, man.get("timestamp_pattern"))
+    new = sorted(set(keys) - _listed_keys(existing, p.key_field))
+    if not new:
+        print("No files added since this deployment was listed.", flush=True)
+        return
+    when = str(man.get("created_at", ""))[:10]
+    days = [d for d in (selection.file_day(k, p.name, device, man.get("timestamp_pattern")) for k in new) if d]
+    listed_days = [d for d in (selection.file_day(k, p.name, device, man.get("timestamp_pattern"))
+                               for k in sorted(_listed_keys(existing, p.key_field))[-2000:]) if d]
+    msg = (f"WARNING: {len(new):,} file{'s have' if len(new) != 1 else ' has'} been added since this deployment was listed"
+           f"{' on ' + when if when else ''} (e.g. {Path(new[0]).name}). This run doesn't include them: "
+           f"it carries on with the earlier list.")
+    if days and listed_days and min(days) > max(listed_days):
+        msg += (f" They are all from {min(days)} on, so to run on them: the same command with a new --project and "
+                f"--from {min(days)}.")
+    else:
+        msg += " To run on them, use a new --project (with --from and --to for the dates you want)."
+    print(msg, flush=True)
+
+
 def _make_keys(s, p, place, deployment, args, c, device=None) -> list[Path]:
+    from . import selection
     rp = runner.paths(s, p, place, deployment)
     existing = sorted(f for f in rp.file_lists.glob("*.json") if f.name != "manifest.json")
+    test = (_manifest(rp).get("selection") or {}).get("max_files") if existing else None
+    if test and (not args.max_files or args.max_files > test):
+        _set_test_aside(rp, test)
+        existing = []
     if existing:
         print(f"Carrying on with the {len(existing)} parts already listed in {rp.file_lists}")
+        _check_earlier_list(s, p, deployment, args, c, device, rp, existing)
         return existing
     exts = tuple(device.get("extensions") or p.extensions) if device else p.extensions
     extra = {"device": device["name"]} if device else {}
@@ -196,25 +298,17 @@ def _make_keys(s, p, place, deployment, args, c, device=None) -> list[Path]:
         extra["project"] = args.project
     if getattr(args, "timestamp_pattern", None):
         extra["timestamp_pattern"] = args.timestamp_pattern
+    sel = selection.Selection.from_args(args)
+    keys, data_type, where = _list_keys(s, p, deployment, args, c, exts, None if sel else args.max_files, device)
+    extra.update(where)
+    if sel:
+        keys, n = sel.apply(keys, p.name, device, extra.get("timestamp_pattern"))
+        if not keys:
+            raise SystemExit(selection.nothing_kept(sel, n, p.name))
+        print(selection.report(sel, n, p.name), flush=True)
+        if args.max_files:
+            keys = keys[:args.max_files]
     sample = None
-    if getattr(args, "folder", None):
-        folder = Path(args.folder)
-        if not folder.is_dir():
-            raise SystemExit(f"Folder not found: {folder}")
-        print(f"Listing {folder} ...", flush=True)
-        keys = list_local(folder, exts, args.max_files)
-        data_type, extra["source"], extra["folder"] = "local", "local", str(folder.resolve())
-        if not keys:
-            raise SystemExit(f"No {', '.join(exts)} files in {folder}")
-    else:
-        data_type = args.data_type or (device or {}).get("data_type") or p.data_type
-        prefix = f"{deployment}/{data_type}/"
-        print(f"Listing s3://{c['bucket_code']}/{prefix} ...", flush=True)
-        keys = objectstore.list_keys(objectstore.client(s), c["bucket_code"], prefix, exts,
-                                     max_keys=args.max_files,
-                                     progress=lambda d: print(f"  {d['matching_keys']} files found", flush=True))
-        if not keys:
-            raise SystemExit(f"No {', '.join(exts)} files under s3://{c['bucket_code']}/{prefix}")
     if device or extra.get("timestamp_pattern"):
         sample = devices.parse_filename(keys[0], device, extra.get("timestamp_pattern"))
         if sample["file_datetime"]:
@@ -227,6 +321,13 @@ def _make_keys(s, p, place, deployment, args, c, device=None) -> list[Path]:
     groups = p.group_files(keys, device, extra.get("timestamp_pattern"))
     paths = chunks.write_chunks(rp.file_lists, c, deployment, keys, per, p.key_field, data_type, extra,
                                 groups=groups, manifest=rp.manifest)
+    try:                                   # what was asked for, so running again can tell what changed
+        man = json.loads(rp.manifest.read_text(encoding="utf-8"))
+        man["selection"] = {**sel.record(), "max_files": args.max_files}
+        man["timestamp_pattern"] = extra.get("timestamp_pattern")
+        rp.manifest.write_text(json.dumps(man, indent=2), encoding="utf-8")
+    except (OSError, ValueError):
+        pass
     print(f"{len(keys)} files -> {len(paths)} parts" + (f" ({len(groups)} nights, never split)" if groups else ""))
     return paths
 
@@ -580,6 +681,15 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--set", action="append", metavar="KEY=VALUE", help="one setting, e.g. --set model=perch")
     r.add_argument("--files-per-chunk", type=int)
     r.add_argument("--max-files", type=int, help="only the first N files (for testing)")
+    r.add_argument("--from", dest="date_from", metavar="DATE",
+                   help="only files from this date on, from their names: YYYY-MM-DD, YYYY-MM or YYYY "
+                        "(photos and bats: by night, so photos before noon count as the night before)")
+    r.add_argument("--to", dest="date_to", metavar="DATE", help="only files up to this date (as --from)")
+    r.add_argument("--only", action="append", metavar="TEXT",
+                   help="only files whose path contains TEXT (any case), or whose name matches a pattern with * "
+                        "(e.g. \"2027*\"); give it more than once for any of several")
+    r.add_argument("--no-new-check", action="store_true",
+                   help="running again: don't look for files added since the deployment was listed")
     r.add_argument("--data-type", help="object-store folder, if not the pipeline's usual one")
     r.add_argument("--here", action="store_true", help="run on this machine even if Slurm is available")
     r.add_argument("--dry-run", action="store_true", help="write the Slurm script but don't submit it")

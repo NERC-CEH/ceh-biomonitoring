@@ -41,3 +41,15 @@ def test_offline_and_switched_off(monkeypatch, tmp_path):
     monkeypatch.delenv("CEHBIO_NO_UPDATE_CHECK")
     monkeypatch.setenv("SLURM_JOB_ID", "123")               # cluster jobs: no lookups
     assert nv.notice("0.3.2") is None
+
+
+def test_check_always_looks_afresh(monkeypatch, tmp_path):
+    calls = _setup(monkeypatch, tmp_path, online="0.5.1")
+    assert nv.notice("0.5.1") is None                       # the day's note now says 0.5.1
+    monkeypatch.setattr(nv, "_lookup", lambda timeout=3: calls.append(1) or "0.5.2")   # a release later that day
+    assert nv.notice("0.5.1") is None, "other commands still use the day's note"
+    assert "NEWER VERSION OUT: 0.5.2" in nv.status_line("0.5.1"), "cehbio check looks again"
+    assert "0.5.2" in nv.notice("0.5.1")                    # and the note is updated for the others
+    monkeypatch.setattr(nv, "_lookup", lambda timeout=3: None)                        # offline
+    line = nv.status_line("0.5.2")
+    assert "couldn't check online" in line and "the newest was 0.5.2" in line and "(the newest)" not in line

@@ -12,7 +12,8 @@ cehbio run <pipeline> --folder <your data> --project <project> --deployment <dep
 - `--project` names the folder your results go in, e.g. `my-woods-2026`. Use the same project for every deployment that belongs together. Without it, results go in a folder named after the bucket or country, or `local` for files on disk.
 - `--deployment` is a short name for one recorder or trap at one place over one period, e.g. `wood-1` or `farm3-2026`. Each deployment gets its own folder.
 - `--device` is the recorder or trap you used, so that results get their dates and times. See [Recorders](recorders.md).
-- `--max-files 20` runs on the first 20 files only. Use it to try things out first.
+- `--max-files 20` runs on the first 20 files only. Use it to try things out first. When you then run the same command without it, the test is put aside (in `working/test_run_<date>/`) and every file is listed.
+- `--from` and `--to` run on some dates only, and `--only` on some file names only: see [Only some of the files](#only-some-of-the-files).
 
 The files are split into **parts** (also called chunks) of about 100 files each.
 
@@ -54,6 +55,28 @@ You don't need a command to check, either. Each deployment folder has a `PROGRES
 `cehbio status` also lists labelling jobs sent to the cluster (`cehbio validate ... --slurm`) from the last two weeks.
 
 **Running again from the start.** Running the same command again carries on: finished parts are kept. If a run finished but every file failed (`cehbio status` says `FAILED`; the `error` column of `<deployment>_files.csv` says why), fix the problem, then add `--redo` to run every part again.
+
+### Only some of the files
+
+```bash
+cehbio run images ... --from 2027-06-01 --to 2027-06-30     # only the nights of June 2027
+cehbio run images ... --from 2027                          # 2027 onwards
+cehbio run images ... --only 2027-06 --max-files 200       # a test on files with "2027-06" in their path
+```
+
+- `--from` and `--to` take a day (`2027-06-15`), a month (`2027-06`: from the 1st, or to the 30th) or a year (`2027`). Dates are read from the file names, in the same way as the run reads them.
+- **Photos and bats go by night:** a photo taken before noon belongs to the night before. So `--from 2027-06-01` starts on the evening of 1 June, and `--to 2027-06-30` takes in the early hours of 1 July. Birds go by the day the recording started.
+- `--only` keeps files whose path contains that text (any case). With `*` or `?` it is a pattern for the file name instead, e.g. `--only "*_2027*"`. Give it more than once to keep any of several.
+- The run says how many files it kept, and why it left the others out (for example, no date it could read in the name: see `--timestamp-pattern`). If none match, it says which dates the files cover.
+- **Early in the season?** `--max-files` takes the first files by name, which may be nights with no moths. `--from 2027-07-01 --max-files 200` tests on July instead.
+
+**Adding more files to a deployment later**, for example a trap that runs for several years. A run lists a deployment's files once, and running it again carries on with that list. So when you run again later, it checks whether files have been added since, and tells you (`--no-new-check` skips this). To process the new files, give the new run its own project and dates, for example:
+
+```bash
+cehbio run images ... --project my-traps-2027 --deployment trap-1 --from 2027
+```
+
+Each year is then its own set of results, and the earlier ones aren't run again. A run whose files were listed with other dates or names says so, and keeps its first list.
 
 **Joining the results by hand.** `cehbio combine <pipeline> --project <project> --deployment <deployment>` joins the parts into the results files. You only need it after `--no-auto-combine`, or to join a run that is only partly finished.
 

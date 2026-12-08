@@ -93,7 +93,7 @@ More: [Species lists](../species-lists.md).
 cehbio run images --folder E:/farm1/trap-1 --project farm1 --deployment trap-1 --device lepisense --set region=uk --set species_list=lists/trap-1_moths.csv --max-files 50
 ```
 
-When that works, **run on everything** (the same command without `--max-files 50`).
+When that works, **run on everything** (the same command without `--max-files 50`). Early in the season, the first photos may have no moths: `--from 2027-07-01 --max-files 50` tests on July instead ([Only some of the files](../running.md#only-some-of-the-files)).
 
 **More accurate, but slower: the hierarchical approach.** Add `--set species_approach=hierarchical` to name the moths with MAMBO v3, one worldwide model, instead of the region's model. In our UK tests its top guess was right about 80% of the time with a species list, against about 30% for the UK model, and about 90% with its "extra views" (on by default; `--set species_extra_views=off` on a laptop). It also says how far each name can be trusted: `track_report_name` is the species when it is sure, otherwise the genus or family. More: [Two ways to name the species](../images.md#two-ways-to-name-the-species).
 

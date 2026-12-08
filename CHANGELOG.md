@@ -1,5 +1,19 @@
 # Changes
 
+## 0.5.3 (8 December 2026)
+
+**Run on some dates or files only**
+- `cehbio run ... --from 2027-06-01 --to 2027-06-30` runs on only those dates, read from the file names. It takes a day, a month (`2027-06`) or a year (`2027`). Photos and bats go by night (before noon counts as the night before); birds go by day. `--only TEXT` keeps files whose path contains TEXT, or whose name matches a pattern with `*`. In R: `cehbio_run(..., from = "2027-06-01", to = "2027-06-30", only = ...)`.
+- The run says how many files it kept and why the rest were left out. If none match, it says which dates the files cover.
+
+**Running a deployment again**
+- **A full run after a `--max-files` test now runs on every file.** Before, running "the same command without `--max-files`" carried on with the test's short list, so only the test's files were run. The test is now put aside in `working/test_run_<date>/`. (This only works for tests made with 0.5.3 or later: if an older test run was followed by a full run of the same deployment, check `<deployment>_files.csv` has every file. If not, run again with a new `--project`.)
+- Running again checks for files added since the deployment was listed (e.g. a trap that keeps running). It says how many there are, and how to run on them with a new `--project` and `--from`. `--no-new-check` skips the check.
+- A run whose files were listed with other dates, names or `--max-files` says so, and keeps its first list.
+
+**Version check**
+- `cehbio check` now always looks online for a newer version. Before, it reused the once-a-day note, so a release later the same day wasn't shown (it said 0.5.1 was the newest after 0.5.2 was out). When it can't look, it says so, and when it last knew, instead of "(the newest)".
+
 ## 0.5.2 (7 December 2026)
 
 **Uploads from R: fixes for big cards**

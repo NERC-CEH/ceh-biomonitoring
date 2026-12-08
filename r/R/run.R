@@ -84,16 +84,21 @@ cehbio_check <- function() cehbio("check")
 #' @param bucket an object-store bucket instead of a folder
 #' @param set named list of settings, e.g. `list(region = "uk")`
 #' @param max_files try this many files first
+#' @param from,to only files from / up to these dates, read from the file names: "YYYY-MM-DD", "YYYY-MM"
+#'   or "YYYY" (photos and bats go by night: photos before noon count as the night before)
+#' @param only only files whose path contains this text (any case), or whose name matches a pattern with
+#'   `*`, e.g. "2027*"; several for any of them
 #' @param ... more options as name = value, e.g. `here = TRUE`, `files_per_chunk = 200`, or `redo = TRUE`
 #'   to run every part again (e.g. after every file failed)
 #' @export
 cehbio_run <- function(pipeline, folder = NULL, project = NULL, deployment, device = NULL, bucket = NULL,
-                       set = NULL, max_files = NULL, ...) {
+                       set = NULL, max_files = NULL, from = NULL, to = NULL, only = NULL, ...) {
   sets <- if (length(set)) as.vector(rbind("--set", paste0(names(set), "=", unlist(set)))) else character()
   more <- list(...)
   extra <- unlist(Map(function(n, v) .opt(gsub("_", "-", n), v), names(more), more))
   cehbio("run", pipeline, .opt("folder", folder), .opt("bucket", bucket), .opt("project", project),
-         .opt("deployment", deployment), .opt("device", device), .opt("max-files", max_files), sets, extra)
+         .opt("deployment", deployment), .opt("device", device), .opt("max-files", max_files),
+         .opt("from", from), .opt("to", to), unlist(lapply(only, function(o) .opt("only", o))), sets, extra)
 }
 
 #' How far runs have got

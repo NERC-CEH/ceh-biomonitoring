@@ -48,21 +48,41 @@ def _lookup(timeout: float = 3) -> str | None:
         return None
 
 
-def latest(max_age: float = DAY) -> str | None:
-    """The newest release's version, from the day-old cache or GitHub. None if unknown."""
-    f = _cache()
+def _read_cache() -> dict:
+    """{'tried': when we last looked, 'checked': when we last found out, 'latest': what we found}."""
     try:
-        c = json.loads(f.read_text(encoding="utf-8"))
-        if time.time() - float(c.get("checked", 0)) < max_age:
-            return c.get("latest") or None
+        c = json.loads(_cache().read_text(encoding="utf-8"))
+        return c if isinstance(c, dict) else {}
     except (OSError, ValueError):
-        c = {}
-    v = _lookup()
-    try:                                     # remember the try even when offline, so we don't wait every time
+        return {}
+
+
+def _remember(v: str | None) -> None:
+    """Note a look: v = the version found, or None if we couldn't look (keeps what we knew before)."""
+    c = _read_cache()
+    now = time.time()
+    c["tried"] = now
+    if v:
+        c["latest"], c["checked"] = v, now
+    try:
+        f = _cache()
         f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(json.dumps({"checked": time.time(), "latest": v or c.get("latest")}), encoding="utf-8")
+        f.write_text(json.dumps(c), encoding="utf-8")
     except OSError:
         pass
+
+
+def latest(max_age: float = DAY) -> str | None:
+    """The newest release's version, from the day-old note or GitHub. None if unknown."""
+    c = _read_cache()
+    last_try = c.get("tried", c.get("checked", 0))      # older notes only have 'checked'
+    try:
+        if time.time() - float(last_try or 0) < max_age:
+            return c.get("latest") or None
+    except (TypeError, ValueError):
+        pass
+    v = _lookup()
+    _remember(v)                     # remember the try even when offline, so we don't wait every time
     return v or c.get("latest") or None
 
 
@@ -83,12 +103,22 @@ def notice(current: str = __version__) -> str | None:
 
 
 def status_line(current: str = __version__) -> str:
-    """For `cehbio check`."""
+    """For `cehbio check`: always looks online now (the once-a-day note is only for the other commands)."""
     if switched_off():
         return f"{current}"
-    v = latest()
-    if not v:
-        return f"{current} (couldn't check for a newer one: offline?)"
+    v = _lookup()
+    if v:
+        _remember(v)
+    else:                                     # couldn't look: say what we last knew, and when
+        c = _read_cache()
+        last, when = c.get("latest"), c.get("checked")
+        if not last:
+            return f"{current} (couldn't check for a newer one: offline?)"
+        day = time.strftime("%d %b %Y", time.localtime(float(when))) if when else "earlier"
+        if as_tuple(last) > as_tuple(current):
+            return (f"{current}  NEWER VERSION OUT: {last} (as of {day}; couldn't check online just now). "
+                    f"Run `cehbio update` (in R: cehbio_update())")
+        return f"{current} (couldn't check online just now; on {day} the newest was {last})"
     if as_tuple(v) > as_tuple(current):
         return f"{current}  NEWER VERSION OUT: {v}. Run `cehbio update` (in R: cehbio_update())"
     return f"{current} (the newest)"

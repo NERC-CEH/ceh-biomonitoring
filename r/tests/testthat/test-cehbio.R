@@ -86,3 +86,11 @@ test_that("a newer version is noticed, checked at most once a day, and quiet whe
   Sys.setenv(CEHBIO_NO_UPDATE_CHECK = "1")
   expect_null(cehbio:::.new_version_notice("0.3.2"))
 })
+
+test_that("cehbio_run passes dates and name filters", {
+  calls <- NULL
+  testthat::local_mocked_bindings(cehbio = function(...) { calls <<- unlist(list(...)); invisible(0L) })
+  cehbio_run("images", project = "p", deployment = "d", from = "2027-06", to = "2027-06-30", only = c("a", "b"))
+  expect_true(all(c("--from", "2027-06", "--to", "2027-06-30") %in% calls))
+  expect_equal(sum(calls == "--only"), 2)
+})

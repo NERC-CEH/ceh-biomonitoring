@@ -41,14 +41,16 @@
 .latest_version <- function(max_age = 24 * 3600) {
   f <- file.path(.config_dir(), "latest_version.json")
   old <- if (file.exists(f)) tryCatch(jsonlite::fromJSON(f), error = function(e) list()) else list()
-  if (length(old$checked) && as.numeric(Sys.time()) - as.numeric(old$checked) < max_age)
+  tried <- if (length(old$tried)) old$tried else old$checked        # older notes only have 'checked'
+  if (length(tried) && as.numeric(Sys.time()) - as.numeric(tried) < max_age)
     return(if (length(old$latest) && nzchar(old$latest)) old$latest else NULL)
   v <- .lookup_latest()
   keep <- if (!is.null(v)) v else old$latest
+  now <- as.numeric(Sys.time())
+  note <- list(tried = now, checked = if (!is.null(v)) now else old$checked, latest = keep)
   try({                                         # remember the try even when offline
     dir.create(dirname(f), recursive = TRUE, showWarnings = FALSE)
-    writeLines(jsonlite::toJSON(list(checked = as.numeric(Sys.time()), latest = keep), auto_unbox = TRUE,
-                                null = "null", digits = NA), f)
+    writeLines(jsonlite::toJSON(note, auto_unbox = TRUE, null = "null", digits = NA), f)
   }, silent = TRUE)
   if (length(keep) && nzchar(keep)) keep else NULL
 }

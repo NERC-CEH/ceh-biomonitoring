@@ -13,6 +13,9 @@ cehbio_run(
   bucket = NULL,
   set = NULL,
   max_files = NULL,
+  from = NULL,
+  to = NULL,
+  only = NULL,
   ...
 )
 }
@@ -32,6 +35,12 @@ cehbio_run(
 \item{set}{named list of settings, e.g. \code{list(region = "uk")}}
 
 \item{max_files}{try this many files first}
+
+\item{from, to}{only files from / up to these dates, read from the file names: "YYYY-MM-DD", "YYYY-MM"
+or "YYYY" (photos and bats go by night: photos before noon count as the night before)}
+
+\item{only}{only files whose path contains this text (any case), or whose name matches a pattern with
+\code{*}, e.g. "2027*"; several for any of them}
 
 \item{...}{more options as name = value, e.g. \code{here = TRUE}, \code{files_per_chunk = 200}, or \code{redo = TRUE}
 to run every part again (e.g. after every file failed)}
