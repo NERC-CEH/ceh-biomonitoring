@@ -95,7 +95,8 @@ def _warm_species_cache(a) -> None:
         for rows in groups:
             M.species_for(rows, Settings.load(getattr(a, "profile", None)), a.species_list, a.species_taxon, False, "",
                           with_global=a.blind is False, since=a.species_since, common_names=a.common_names,
-                          common_names_language=getattr(a, "common_names_language", None))
+                          common_names_language=getattr(a, "common_names_language", None),
+                          list_only=getattr(a, "species_list_only", False))
     except Exception as e:  # noqa: BLE001 - the job will still try itself
         print(f"  (couldn't fetch them now: {e})", flush=True)
 
@@ -204,6 +205,10 @@ def add_command(sub, common) -> None:
     q.add_argument("--species-list", help="mothbot: your own species list for the package (a GBIF species-list "
                                           "download, or any CSV with a species column). Default: GBIF's list for "
                                           "the country plus every species the models named, on the GBIF backbone")
+    q.add_argument("--species-list-only", action="store_true",
+                   help="mothbot: with --species-list, the package's list is only your list: the species the models "
+                        "named aren't added. Use it when the models don't know the place well, so experts aren't "
+                        "offered species from elsewhere")
     q.add_argument("--no-species-list", action="store_true", help="mothbot: don't add a species list")
     q.add_argument("--common-names", metavar="CSV|auto|gbif",
                    help="mothbot: also let the expert type common names instead of scientific names. A CSV with "
@@ -272,12 +277,15 @@ def add_command(sub, common) -> None:
         mod = import_module(PLATFORMS[platform])
         if group not in mod.GROUPS:
             raise SystemExit(f"{platform} is for {', '.join(mod.GROUPS)}; this selection is {group}")
+        if a.species_list_only and not a.species_list:
+            raise SystemExit("--species-list-only needs --species-list <your list>")
         res = mod.prepare(sel, Path(a.out), settings=Settings.load(getattr(a, "profile", None)), blind=a.blind,
                           bucket=a.bucket, source_root=a.source_root, clip_seconds=a.clip_seconds,
                           pad_seconds=a.pad_seconds, spectrograms=not a.no_spectrograms, screens=a.screen, cluster=not a.no_cluster,
                           cluster_method=a.cluster_method, min_cluster_size=a.min_cluster_size,
                           one_package=a.one_package, keep_unzipped=a.keep_unzipped,
                           species_list="none" if a.no_species_list else a.species_list,
+                          species_list_only=a.species_list_only,
                           species_taxon=a.species_taxon, offline=a.offline, clock_timezone=a.clock_timezone,
                           site_name=a.site_name, species_since=a.species_since, common_names=a.common_names,
                           common_names_language=a.common_names_language)

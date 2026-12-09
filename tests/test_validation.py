@@ -526,6 +526,22 @@ def test_own_species_list_saved_by_excel_is_read(tmp_path):
     assert len(table) >= 1
 
 
+
+def test_species_list_only_leaves_out_the_models_names(tmp_path):
+    """--species-list-only: the package's list is the user's list alone; by default the models' names are added."""
+    from ceh_biomonitoring.validation.platforms import mothbot
+    f = tmp_path / "list.csv"
+    f.write_text("species\nAgrius convolvuli\n", encoding="utf-8")
+    rows = pd.DataFrame({"regional_species_rank_1_name": ["Noctua pronuba"], "species": ["Noctua pronuba"]})
+
+    def names(**kw):
+        sp = mothbot.species_for(rows, None, str(f), "Lepidoptera", True, "2026-12-09", **kw)
+        return " ".join(sp["table"]["scientificName"].astype(str))
+    assert "Noctua pronuba" in names()
+    only = names(list_only=True)
+    assert "Agrius convolvuli" in only and "Noctua pronuba" not in only
+
+
 # ------------------------------------------------------------------ common names
 def _names(tmp_path, rows):
     f = tmp_path / "names.csv"

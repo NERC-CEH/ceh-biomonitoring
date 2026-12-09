@@ -559,17 +559,18 @@ def country_of(rows: pd.DataFrame) -> str | None:
 
 def species_for(rows: pd.DataFrame, settings, own: str | None, taxon: str, offline: bool, round_date: str,
                 with_global: bool = False, since: int | None = None, common_names: str | None = None,
-                common_names_language: str | None = None) -> dict:
+                common_names_language: str | None = None, list_only: bool = False) -> dict:
     """The package's species list. The global model's guesses (often species from other continents) are
     only added when its machine IDs are shown (with_global), so they're on the list the expert sees.
     common_names: a CSV of common names, 'auto' (a plug-in's list for the country and taxon, else GBIF's), 'gbif',
-    or None (the validation.common_names setting; off when that isn't set either)."""
+    or None (the validation.common_names setting; off when that isn't set either).
+    list_only: with your own list, use only that (the models' names aren't added)."""
     from .. import gbif
     names = set()
-    for c in ("regional_species_rank_1_name",) + (("global_species_rank_1_name",) if with_global else ()):
+    for c in ([] if (own and list_only) else ["regional_species_rank_1_name"] + (["global_species_rank_1_name"] if with_global else [])):
         if c in rows.columns:
             names |= {str(x) for x in rows[c].dropna().unique() if _has(x)}
-    if "species" in rows.columns:
+    if "species" in rows.columns and not (own and list_only):
         names |= {str(x) for x in rows["species"].dropna().unique() if _has(x) and not str(x).startswith("not a moth")}
     country = country_of(rows)
     table, about = gbif.build(names, settings, country=None if own else country, taxon=taxon, own_list=own,
@@ -620,7 +621,7 @@ def prepare(sel: pd.DataFrame, out: Path, settings=None, blind: bool | None = No
             keep_unzipped: bool = False, round_date: str | None = None, species_list: str | None = None,
             species_taxon: str = "Lepidoptera", offline: bool = False, clock_timezone: str | None = None,
             site_name: str | None = None, species_since: int | None = None, common_names: str | None = None,
-            common_names_language: str | None = None, **_) -> dict:
+            common_names_language: str | None = None, species_list_only: bool = False, **_) -> dict:
     """species_list: None (built from GBIF for the package's country), a CSV of your own, or "none"."""
     from .. import embeddings as E
     from .. import gbif
@@ -647,7 +648,7 @@ def prepare(sel: pd.DataFrame, out: Path, settings=None, blind: bool | None = No
             if not (isinstance(species_list, str) and species_list.lower() == "none") and not (pkg / DONE).exists():
                 species = species_for(rows, settings, species_list, species_taxon, offline, round_date,
                                       with_global=not blind, since=species_since, common_names=common_names,
-                                      common_names_language=common_names_language)
+                                      common_names_language=common_names_language, list_only=species_list_only)
                 Path(f"{pkg}_species_list.json").parent.mkdir(parents=True, exist_ok=True)
                 Path(f"{pkg}_species_list.json").write_text(json.dumps(species["about"], indent=2, default=str))
                 a = species["about"]

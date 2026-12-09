@@ -461,6 +461,22 @@ def add_common_names(table: pd.DataFrame, names_csv) -> tuple[pd.DataFrame, dict
 
 
 # --------------------------------------------------------------------- building a list
+NAME_COLUMNS = ("taxonkey", "specieskey", "usagekey", "species", "scientificname", "scientific_name")
+
+
+def _read_own_list(path) -> pd.DataFrame:
+    """Your own list: comma, tab or semicolon separated (GBIF downloads use tabs), saved by Excel or not (a
+    byte-order mark). The separator is guessed; a list with one column has none to guess (the guess can land on the
+    space inside a species name), so if no name column turns up it's read again with each separator in turn."""
+    t = pd.read_csv(path, sep=None, engine="python", encoding="utf-8-sig")
+    for sep in (",", "\t", ";"):
+        if any(str(c).strip().lower() in NAME_COLUMNS for c in t.columns):
+            break
+        t = pd.read_csv(path, sep=sep, encoding="utf-8-sig")
+    t.columns = [str(c).strip() for c in t.columns]
+    return t
+
+
 def build(names, settings=None, country: str | None = None, taxon: str = "Lepidoptera",
           own_list: str | None = None, offline: bool = False, since: int | None = None) -> tuple[pd.DataFrame, dict]:
     """The package's species list. names: the species the models named in it. Returns (list, about)."""
@@ -479,7 +495,7 @@ def build(names, settings=None, country: str | None = None, taxon: str = "Lepido
             rows[k] = r
 
     if own_list:
-        t = pd.read_csv(own_list, sep=None, engine="python", encoding="utf-8-sig")   # Excel CSVs start with a BOM
+        t = _read_own_list(own_list)
         key_col = next((c for c in ("taxonKey", "speciesKey", "usageKey") if c in t.columns), None)
         name_col = next((c for c in t.columns if c.lower() in ("species", "scientificname", "scientific_name")), None)
         if key_col is None and name_col is None:
