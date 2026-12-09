@@ -1,5 +1,11 @@
 # Changes
 
+## 0.5.5 (9 December 2026)
+
+**Labelling packages (Mothbot)**
+- `cehbio validate prepare --species-list` now reads lists saved by Excel as CSV (UTF-8 with a byte-order mark). Before, it said the list had no `species` column.
+- With `--species-list`, the package's list is your list (plus the species the models named, so their suggestions can be shown), as the docs say. Before, GBIF's country list was added too.
+
 ## 0.5.4 (9 December 2026)
 
 **Uploads**

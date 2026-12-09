@@ -1,3 +1,7 @@
+# cehbio 0.5.5
+
+- No R changes: the version follows the Python toolkit (fixes to Mothbot packages' species lists).
+
 # cehbio 0.5.4
 
 - `cehbio_upload()` keeps audible and ultrasound recordings apart by sample rate (up to 96 kHz = audible), so a card

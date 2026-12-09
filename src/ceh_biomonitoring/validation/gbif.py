@@ -479,7 +479,7 @@ def build(names, settings=None, country: str | None = None, taxon: str = "Lepido
             rows[k] = r
 
     if own_list:
-        t = pd.read_csv(own_list, sep=None, engine="python")
+        t = pd.read_csv(own_list, sep=None, engine="python", encoding="utf-8-sig")   # Excel CSVs start with a BOM
         key_col = next((c for c in ("taxonKey", "speciesKey", "usageKey") if c in t.columns), None)
         name_col = next((c for c in t.columns if c.lower() in ("species", "scientificname", "scientific_name")), None)
         if key_col is None and name_col is None:

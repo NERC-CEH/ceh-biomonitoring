@@ -516,6 +516,16 @@ def test_gbif_country_lists_are_filtered_and_come_with_a_caution(monkeypatch):
     assert asked and "year" not in asked[0]
 
 
+
+def test_own_species_list_saved_by_excel_is_read(tmp_path):
+    """A CSV saved by Excel starts with a byte-order mark: its first column is still found."""
+    from ceh_biomonitoring.validation import gbif
+    f = tmp_path / "list.csv"
+    f.write_text("species,family\nAgrius convolvuli,Sphingidae\n", encoding="utf-8-sig")
+    table, about = gbif.build([], own_list=str(f))
+    assert len(table) >= 1
+
+
 # ------------------------------------------------------------------ common names
 def _names(tmp_path, rows):
     f = tmp_path / "names.csv"

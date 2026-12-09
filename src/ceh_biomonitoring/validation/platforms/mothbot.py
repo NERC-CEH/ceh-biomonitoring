@@ -572,7 +572,8 @@ def species_for(rows: pd.DataFrame, settings, own: str | None, taxon: str, offli
     if "species" in rows.columns:
         names |= {str(x) for x in rows["species"].dropna().unique() if _has(x) and not str(x).startswith("not a moth")}
     country = country_of(rows)
-    table, about = gbif.build(names, settings, country=country, taxon=taxon, own_list=own, offline=offline, since=since)
+    table, about = gbif.build(names, settings, country=None if own else country, taxon=taxon, own_list=own,
+                              offline=offline, since=since)    # your own list is used instead of GBIF's country list
     part = next((p for p in about.get("parts", []) if p.get("iso2")), None)
     if part and not own:
         print(f"   Species list: {part['species']} species with GBIF records in {about.get('country_name') or country}"
