@@ -1,3 +1,8 @@
+# cehbio 0.5.4
+
+- `cehbio_upload()` keeps audible and ultrasound recordings apart by sample rate (up to 96 kHz = audible), so a card
+  with both can be given whole. `any_sample_rate = TRUE` uploads every `.wav`, as before.
+
 # cehbio 0.5.3
 
 - `cehbio_run(..., from = , to = , only = )`: run on some dates or file names only.

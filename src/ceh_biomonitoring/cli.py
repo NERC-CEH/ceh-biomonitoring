@@ -663,6 +663,9 @@ def build_parser() -> argparse.ArgumentParser:
     u.add_argument("--yes", action="store_true", help="don't ask for confirmation")
     u.add_argument("--skip-remote-check", action="store_true",
                    help="don't check what's already on the UKCEH store first (this computer's upload log still is)")
+    u.add_argument("--any-sample-rate", action="store_true",
+                   help="upload every .wav file, without leaving out ones whose sample rate looks like the other "
+                        "type (up to 96 kHz = audible, higher = ultrasound)")
     u.add_argument("--parallel", type=int, default=8, help="files at once (default 8; 2 on a patchy connection)")
     u.add_argument("--log-dir", help="where to keep the upload log (default: <outputs>/upload_logs)")
     u.set_defaults(func=cmd_upload)

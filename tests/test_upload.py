@@ -110,6 +110,34 @@ def test_find_files_audio(tmp_path):
     assert [p.name for p in upload.find_files(tmp_path, "audible_recordings")] == ["a.WAV"]
 
 
+def _wav(path, rate, extra=b""):
+    """A tiny WAV file: optional chunk before the format, then 'fmt ' with this sample rate."""
+    import struct
+    fmt = struct.pack("<HHIIHH", 1, 1, rate, rate * 2, 2, 16)
+    body = b"WAVE" + extra + b"fmt " + struct.pack("<I", len(fmt)) + fmt + b"data" + struct.pack("<I", 20_000)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"RIFF" + struct.pack("<I", len(body) + 20_000) + body + b"\0" * 20_000)
+
+
+def test_sample_rate_sorts_audible_from_ultrasound(tmp_path, capsys):
+    import struct
+    _wav(tmp_path / "audio" / "a1.wav", 48_000)
+    _wav(tmp_path / "audio" / "a2.wav", 48_000, extra=b"LIST" + struct.pack("<I", 5) + b"abcde\0")   # odd size, padded
+    _wav(tmp_path / "ultrasonic" / "u1.wav", 384_000)
+    (tmp_path / "audio" / "odd.wav").write_bytes(b"x" * 20_000)                                     # no header: kept
+    assert upload.wav_rate(tmp_path / "audio" / "a2.wav") == 48_000
+    files = upload.find_files(tmp_path, "audible_recordings")
+    kept, note = upload.sort_by_rate(files, "audible_recordings")
+    assert sorted(p.name for p in kept) == ["a1.wav", "a2.wav", "odd.wav"]
+    assert "Left out 1 file that looks like ultrasound (bat) recordings (sample rate 384 kHz)" in note
+    assert "Upload those as ultrasound_recordings" in note and "1 file had no sample rate" in note
+    kept, _ = upload.sort_by_rate(files, "ultrasound_recordings")
+    assert sorted(p.name for p in kept) == ["odd.wav", "u1.wav"]
+    with pytest.raises(SystemExit, match="None of the recordings"):
+        upload.sort_by_rate([tmp_path / "ultrasonic" / "u1.wav"], "audible_recordings")
+    assert upload.sort_by_rate(files, "terrestrial_recordings")[0] == files       # saltmarsh types: not checked
+
+
 def test_dragged_folder_quotes_are_removed():
     from ceh_biomonitoring.upload import clean_path
     assert str(clean_path('  "C:/My Data/site 1"  ')) == str(Path("C:/My Data/site 1"))

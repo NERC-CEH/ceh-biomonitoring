@@ -39,6 +39,8 @@ IMAGE_TYPES = ("snapshot_images",)
 EXTENSIONS = {"snapshot_images": (".jpg", ".jpeg")}
 DEFAULT_AUDIO = (".wav",)
 SALTMARSH = "united kingdom (saltmarsh soundscapes)"
+AUDIBLE_MAX_RATE = 96_000                   # Hz: recordings at this sample rate or lower are audible, higher ultrasound
+RATE_TYPES = ("audible_recordings", "ultrasound_recordings")
 BATCH_FILES = 500                           # upload links asked for at once ...
 BATCH_BYTES = 5 * 1024 ** 3                 # ... and at most this much data, so the links don't expire first
 PROGRESS_SECONDS = 30                       # how often to say how it's going
@@ -185,6 +187,75 @@ def find_files(folder: Path, data_type: str) -> list[Path]:
         except OSError:
             continue
     return sorted(out)
+
+
+def wav_rate(path: Path) -> int | None:
+    """A WAV file's sample rate (Hz) from its header, or None if it can't be read."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(12)
+            if len(head) < 12 or head[:4] not in (b"RIFF", b"RF64", b"BW64") or head[8:12] != b"WAVE":
+                return None
+            for _ in range(64):                          # the chunks before the format, e.g. ds64 or LIST
+                chunk = f.read(8)
+                if len(chunk) < 8 or chunk[:4] == b"data":
+                    return None
+                size = int.from_bytes(chunk[4:8], "little")
+                if chunk[:4] == b"fmt ":
+                    fmt = f.read(8)
+                    return int.from_bytes(fmt[4:8], "little") if len(fmt) == 8 else None
+                f.seek(size + (size & 1), 1)
+    except OSError:
+        return None
+    return None
+
+
+def rate_type(rate: int | None) -> str | None:
+    if not rate:
+        return None
+    return "audible_recordings" if rate <= AUDIBLE_MAX_RATE else "ultrasound_recordings"
+
+
+def _khz(rates) -> str:
+    return ", ".join(f"{r / 1000:g} kHz" for r in sorted(set(rates)))
+
+
+def sort_by_rate(files: list[Path], data_type: str) -> tuple[list[Path], str]:
+    """Keep the recordings whose sample rate fits data_type; say what was left out and why."""
+    if data_type not in RATE_TYPES or not files:
+        return files, ""
+    print(f"\nChecking the {len(files):,} recordings' sample rates ...", flush=True)
+    with ThreadPoolExecutor(16) as ex:
+        rates = list(ex.map(wav_rate, files))
+    kept, other, unknown = [], [], 0
+    for f, r in zip(files, rates):
+        t = rate_type(r)
+        if t is None:
+            unknown += 1
+            kept.append(f)
+        elif t == data_type:
+            kept.append(f)
+        else:
+            other.append((f, r))
+    lines = []
+    if other:
+        kind = "ultrasound (bat)" if data_type == "audible_recordings" else "audible"
+        right = "ultrasound_recordings" if data_type == "audible_recordings" else "audible_recordings"
+        lines.append(f"  Left out {_files(len(other))} that {'looks' if len(other) == 1 else 'look'} like {kind} recordings (sample rate "
+                     f"{_khz(r for _, r in other)}), e.g. {other[0][0]}.\n"
+                     f"  Upload those as {right}. Recordings up to {AUDIBLE_MAX_RATE // 1000} kHz count as audible, "
+                     f"higher ones as ultrasound.")
+    if kept and other:
+        rates_kept = [r for r in rates if r and rate_type(r) == data_type]
+        if rates_kept:
+            lines.append(f"  Kept {_files(len(kept) - unknown)} at {_khz(rates_kept)}.")
+    if unknown:
+        lines.append(f"  {_files(unknown)} had no sample rate the tool could read: kept, in case.")
+    if not kept:
+        raise SystemExit("\n".join(lines) + f"\nNone of the recordings in this folder look like {data_type}. "
+                         f"Choose the other type, or a folder with just this kind of recording. "
+                         f"(If you're sure, --any-sample-rate uploads them all.)")
+    return kept, "\n".join(lines)
 
 
 def log_path(log_dir: Path, bucket: str, dep: str, data_type: str) -> Path:
@@ -364,6 +435,10 @@ def run(args, settings) -> None:
     files = find_files(folder, data_type)
     if not files:
         raise SystemExit(f"No {data_type} files found in {folder}")
+    if not getattr(args, "any_sample_rate", False):
+        files, note = sort_by_rate(files, data_type)
+        if note:
+            print(note, flush=True)
 
     logp = log_path(Path(args.log_dir or settings.path("outputs_root") / "upload_logs"), bucket, dep_id, data_type)
     done = already_uploaded(logp)

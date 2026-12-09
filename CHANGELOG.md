@@ -1,5 +1,10 @@
 # Changes
 
+## 0.5.4 (9 December 2026)
+
+**Uploads**
+- **Audible and ultrasound recordings are now kept apart.** Before, an upload took every `.wav` file in the folder, so a card with both `audio` and `ultrasonic` folders sent all of them as whichever type was chosen. Now the tool reads each recording's sample rate and leaves out the other kind (up to 96 kHz counts as audible, higher as ultrasound), saying how many and why. Recordings whose sample rate can't be read are kept. `--any-sample-rate` (R: `any_sample_rate = TRUE`) uploads them all, as before.
+
 ## 0.5.3 (8 December 2026)
 
 **Run on some dates or files only**

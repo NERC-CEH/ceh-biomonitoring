@@ -14,7 +14,8 @@ cehbio_upload(
   yes = FALSE,
   parallel = 8,
   check_remote = TRUE,
-  log_dir = NULL
+  log_dir = NULL,
+  any_sample_rate = FALSE
 )
 }
 \arguments{
@@ -36,6 +37,9 @@ cehbio_upload(
 (files in this computer's upload log are skipped either way)}
 
 \item{log_dir}{where to keep the upload log}
+
+\item{any_sample_rate}{upload every \code{.wav} file. By default, recordings whose sample rate looks like the other
+type are left out (up to 96 kHz = audible, higher = ultrasound), so a card with both kinds can be given whole.}
 }
 \value{
 the counts (uploaded, already there, failed), invisibly

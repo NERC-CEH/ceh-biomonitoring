@@ -6,6 +6,8 @@
 .UPLOAD_URL <- "https://connect-apps.ceh.ac.uk/ceh-biomonitoring-upload/"
 .MIN_BYTES <- 10 * 1024
 .SKIP_PARTS <- c("$RECYCLE.BIN", ".Trashes", ".Trash-0", "System Volume Information")
+.AUDIBLE_MAX_RATE <- 96000   # Hz: recordings at this sample rate or lower are audible, higher ultrasound
+.RATE_TYPES <- c("audible_recordings", "ultrasound_recordings")
 .SALTMARSH <- "united kingdom (saltmarsh soundscapes)"
 .BATCH_FILES <- 500                 # upload links asked for at once ...
 .BATCH_BYTES <- 5 * 1024^3          # ... and at most this much data, so the links don't expire first
@@ -225,6 +227,71 @@
   sort(f[!is.na(sz) & sz >= .MIN_BYTES], method = "radix")
 }
 
+.le_uint <- function(b) sum(as.numeric(b) * 256^(seq_along(b) - 1))
+
+# A WAV file's sample rate (Hz) from its header, or NA if it can't be read.
+.wav_rate <- function(path) {
+  con <- tryCatch(file(path, "rb"), error = function(e) NULL, warning = function(w) NULL)
+  if (is.null(con)) return(NA_real_)
+  on.exit(close(con))
+  tryCatch({
+    h <- readBin(con, "raw", 12)
+    if (length(h) < 12 || !(identical(h[1:4], charToRaw("RIFF")) || identical(h[1:4], charToRaw("RF64")) ||
+                            identical(h[1:4], charToRaw("BW64"))) || !identical(h[9:12], charToRaw("WAVE")))
+      return(NA_real_)
+    for (i in 1:64) {                                   # the chunks before the format, e.g. ds64 or LIST
+      ch <- readBin(con, "raw", 8)
+      if (length(ch) < 8 || identical(ch[1:4], charToRaw("data"))) return(NA_real_)
+      size <- .le_uint(ch[5:8])
+      if (identical(ch[1:4], charToRaw("fmt "))) {
+        fmt <- readBin(con, "raw", 8)
+        return(if (length(fmt) == 8) .le_uint(fmt[5:8]) else NA_real_)
+      }
+      skip <- size + size %% 2
+      if (skip > 1e6) seek(con, skip, origin = "current") else readBin(con, "raw", skip)
+    }
+    NA_real_
+  }, error = function(e) NA_real_)
+}
+
+.rate_type <- function(rate) ifelse(is.na(rate) | rate <= 0, NA_character_,
+                                    ifelse(rate <= .AUDIBLE_MAX_RATE, "audible_recordings", "ultrasound_recordings"))
+
+.khz <- function(rates) paste(paste(format(sort(unique(rates)) / 1000, drop0trailing = TRUE, trim = TRUE), "kHz"),
+                              collapse = ", ")
+
+.n_files <- function(n) paste(format(n, big.mark = ","), if (n == 1) "file" else "files")
+
+# Keep the recordings whose sample rate fits data_type; say what was left out and why.
+.sort_by_rate <- function(files, data_type) {
+  if (!data_type %in% .RATE_TYPES || !length(files)) return(files)
+  message("\nChecking the ", format(length(files), big.mark = ","), " recordings' sample rates ...")
+  rates <- vapply(files, .wav_rate, 0, USE.NAMES = FALSE)
+  type <- .rate_type(rates)
+  unknown <- is.na(type)
+  keep <- unknown | type == data_type
+  keep[is.na(keep)] <- TRUE
+  other <- !keep
+  lines <- character()
+  if (any(other)) {
+    kind <- if (data_type == "audible_recordings") "ultrasound (bat)" else "audible"
+    right <- if (data_type == "audible_recordings") "ultrasound_recordings" else "audible_recordings"
+    lines <- c(lines, paste0("  Left out ", .n_files(sum(other)), if (sum(other) == 1) " that looks like " else " that look like ", kind, " recordings (sample rate ",
+                             .khz(rates[other]), "), e.g. ", files[other][1], ".\n",
+                             "  Upload those as ", right, ". Recordings up to ", .AUDIBLE_MAX_RATE / 1000,
+                             " kHz count as audible, higher ones as ultrasound."))
+    if (any(keep & !unknown)) lines <- c(lines, paste0("  Kept ", .n_files(sum(keep & !unknown)), " at ",
+                                                       .khz(rates[keep & !unknown]), "."))
+  }
+  if (any(unknown)) lines <- c(lines, paste0("  ", .n_files(sum(unknown)), " had no sample rate the tool could read: kept, in case."))
+  if (!any(keep))
+    stop(paste(c(lines, paste0("None of the recordings in this folder look like ", data_type, ". Choose the other type, ",
+                               "or a folder with just this kind of recording. (If you're sure, any_sample_rate = TRUE ",
+                               "uploads them all.)")), collapse = "\n"), call. = FALSE)
+  if (length(lines)) message(paste(lines, collapse = "\n"))
+  files[keep]
+}
+
 .log_path <- function(log_dir, bucket, dep, data_type) {
   safe <- function(s) gsub("[/ ]", "_", s)
   file.path(log_dir, sprintf("upload_status_%s_%s_%s.csv", safe(bucket), safe(dep), safe(data_type)))
@@ -327,10 +394,13 @@
 #' @param check_remote first check, for the whole deployment at once, which files are already on the UKCEH store
 #'   (files in this computer's upload log are skipped either way)
 #' @param log_dir where to keep the upload log
+#' @param any_sample_rate upload every `.wav` file. By default, recordings whose sample rate looks like the other
+#'   type are left out (up to 96 kHz = audible, higher = ultrasound), so a card with both kinds can be given whole.
 #' @return the counts (uploaded, already there, failed), invisibly
 #' @export
 cehbio_upload <- function(folder = NULL, country = NULL, deployment = NULL, data_type = NULL, name = NULL,
-                          test = NULL, yes = FALSE, parallel = 8, check_remote = TRUE, log_dir = NULL) {
+                          test = NULL, yes = FALSE, parallel = 8, check_remote = TRUE, log_dir = NULL,
+                          any_sample_rate = FALSE) {
   svc <- .service()
   message("Fetching the list of deployments...")
   deps <- Filter(function(d) identical(d$status, "active"), .svc_deployments(svc))
@@ -361,6 +431,7 @@ cehbio_upload <- function(folder = NULL, country = NULL, deployment = NULL, data
   }
   files <- .find_files(folder, data_type)
   if (!length(files)) stop("No ", data_type, " files found in ", folder, call. = FALSE)
+  if (!isTRUE(any_sample_rate)) files <- .sort_by_rate(files, data_type)
   logp <- .log_path(log_dir %||% file.path(results_folder(), "upload_logs"), bucket, dep_id, data_type)
   done <- .already_uploaded(logp)
   if (length(done)) {

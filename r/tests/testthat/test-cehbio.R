@@ -94,3 +94,27 @@ test_that("cehbio_run passes dates and name filters", {
   expect_true(all(c("--from", "2027-06", "--to", "2027-06-30") %in% calls))
   expect_equal(sum(calls == "--only"), 2)
 })
+
+test_that("uploads leave out recordings whose sample rate is the other type", {
+  wav <- function(path, rate, extra = raw()) {
+    dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
+    le <- function(x, n) writeBin(as.integer(x), raw(), size = n, endian = "little")
+    fmt <- c(le(1, 2), le(1, 2), le(rate, 4), le(rate * 2, 4), le(2, 2), le(16, 2))
+    body <- c(charToRaw("WAVE"), extra, charToRaw("fmt "), le(length(fmt), 4), fmt, charToRaw("data"), le(20000, 4))
+    writeBin(c(charToRaw("RIFF"), le(length(body) + 20000, 4), body, raw(20000)), path)
+  }
+  d <- tempfile(); on.exit(unlink(d, recursive = TRUE))
+  wav(file.path(d, "audio", "a1.wav"), 48000)
+  wav(file.path(d, "audio", "a2.wav"), 48000, c(charToRaw("LIST"), as.raw(c(5, 0, 0, 0)), charToRaw("abcde"), as.raw(0)))
+  wav(file.path(d, "ultrasonic", "u1.wav"), 384000)
+  writeBin(as.raw(rep(1, 20000)), file.path(d, "audio", "odd.wav"))
+  expect_equal(cehbio:::.wav_rate(file.path(d, "audio", "a2.wav")), 48000)
+  files <- cehbio:::.find_files(d, "audible_recordings")
+  expect_message(kept <- cehbio:::.sort_by_rate(files, "audible_recordings"),
+                 "Left out 1 file that looks like ultrasound \\(bat\\) recordings \\(sample rate 384 kHz\\)")
+  expect_equal(sort(basename(kept)), c("a1.wav", "a2.wav", "odd.wav"))
+  kept <- suppressMessages(cehbio:::.sort_by_rate(files, "ultrasound_recordings"))
+  expect_equal(sort(basename(kept)), c("odd.wav", "u1.wav"))
+  expect_error(suppressMessages(cehbio:::.sort_by_rate(file.path(d, "ultrasonic", "u1.wav"), "audible_recordings")),
+               "None of the recordings")
+})

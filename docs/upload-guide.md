@@ -72,6 +72,8 @@ The tool asks you, one at a time:
 | **What are you uploading?** | `snapshot_images` for trap photos (`.jpg`), `audible_recordings` for normal sound recordings (`.wav`), `ultrasound_recordings` for bat recordings (`.wav`). |
 | **Folder with the files** | The folder or SD card with this deployment's data, e.g. `E:\` or `C:\Users\you\Desktop\site1`. |
 
+**A card with both audible and bat recordings** (e.g. `audio` and `ultrasonic` folders) can be given whole: the tool reads each recording's sample rate and uploads only the kind you chose (up to 96 kHz counts as audible, higher as ultrasound). It says how many it left out. Then upload again, choosing the other type.
+
 **Tip for the folder:** on Windows, you can drag the folder from File Explorer into the PowerShell window to paste its path. On a Mac, drag it into Terminal. Quotation marks around the path are fine.
 
 ### 3. Try a test first
