@@ -72,11 +72,18 @@ def size(b1, b2) -> float:
     return max(a1, a2) / min(a1, a2)
 
 
+def _unit(fp) -> np.ndarray:
+    """A fingerprint (stored as (vector as kept, its length)) as a unit vector, made only when it's compared."""
+    v, n = fp
+    return np.asarray(v, dtype=np.float32) / n
+
+
 def _look(fp, recent) -> float | None:
     """1 - the best cosine similarity with the track's last few fingerprints (a moth turning changes it)."""
     if fp is None or not recent:
         return None
-    return float(1 - max(float(np.dot(fp, r)) for r in recent))
+    u = _unit(fp)
+    return float(1 - max(float(np.dot(u, _unit(r))) for r in recent))
 
 
 def look_limit(frames: list[list[dict]], s: dict) -> tuple[float, int]:
@@ -97,7 +104,7 @@ def look_limit(frames: list[list[dict]], s: dict) -> tuple[float, int]:
             ov = [(overlap(p["box"], c["box"]), p) for p in prev if p["fp"] is not None]
             ov = [o for o in ov if o[0] >= 0.7]
             if len(ov) == 1:
-                d.append(1 - float(np.dot(ov[0][1]["fp"], c["fp"])))
+                d.append(1 - float(np.dot(_unit(ov[0][1]["fp"]), _unit(c["fp"]))))
     if len(d) < 20:
         return s["look_default"], len(d)
     return float(np.clip(np.quantile(d, s["look_quantile"]), s["look_min"], s["look_max"])), len(d)
@@ -150,9 +157,8 @@ def build_tracks(df: pd.DataFrame, fingerprints: dict | None = None, params: dic
             if r["crop_status"] == NO_DETECTION:
                 continue
             fp = fingerprints.get((Path(str(path)).name, r["crop_status"]))
-            if fp is not None:
-                fp = np.asarray(fp, dtype=np.float32)
-                fp = fp / (np.linalg.norm(fp) + 1e-9)
+            if fp is not None:     # kept as given (no copy) with its length; unit vector made when compared
+                fp = (fp, float(np.linalg.norm(np.asarray(fp, dtype=np.float32))) + 1e-9)
             crops.append({"row": i, "box": _box(r), "fp": fp, "crop": r["crop_status"]})
         frames.append(crops)
         times.append(g["image_datetime"].iloc[0])

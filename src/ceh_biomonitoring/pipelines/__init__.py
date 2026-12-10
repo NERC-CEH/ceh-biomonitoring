@@ -47,7 +47,12 @@ def available() -> list[tuple[str, str, str, bool, str]]:
     """(name, title, extra, installed, message) for every registered pipeline."""
     rows = []
     for name in sorted(registry()):
-        p = get(name)
+        try:
+            p = get(name)
+        except Exception as e:  # noqa: BLE001 - e.g. an add-on whose code moved since it was installed
+            rows.append((name, name, "", False, f"could not load ({e}). If it comes from an add-on, reinstall "
+                         f"the add-on (cehbio update does this)"))
+            continue
         try:
             p.check_installed()
             rows.append((name, p.title, p.extra, True, ""))

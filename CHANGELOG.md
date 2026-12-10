@@ -1,5 +1,17 @@
 # Changes
 
+## 0.5.7 (10 December 2026)
+
+**Big moth runs: joining the parts uses much less memory**
+- Careful tracking keeps one compact copy of the insects' fingerprints instead of several (in a test, 2.2 GB became 0.4 GB for 120,000 insects), and the kept guesses (50 per insect) are joined part by part instead of all at once (1.3 GB became 0.4 GB). Results are the same.
+
+**Running on a cluster**
+- **The job that joins the parts can have more memory** (`slurm: {combine_mem: 64G}` in a machine profile or your settings file). Joining a big run (about 3 million insects, careful tracking) ran out of memory with the parts' 24G, and the results folder kept the files from the run before.
+- **`cehbio status` no longer says "finished" when the joining job failed.** Results joined before a part was redone don't count, and if the joining job stopped (for example out of memory) it says so and how to run it again with more memory.
+
+**Updating**
+- **`cehbio update` and `cehbio check` work again after an add-on moves its code.** An add-on installed before the move still pointed at the old place, so both stopped with `ModuleNotFoundError`. A pipeline that can't load is now listed as not installed, with what to do, and `cehbio update` reinstalls add-ons before anything else, which fixes it.
+
 ## 0.5.6 (10 December 2026)
 
 **Running again**

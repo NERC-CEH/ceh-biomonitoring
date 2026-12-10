@@ -169,6 +169,7 @@ def combine(settings: Settings, pipeline: Pipeline, country: str, deployment: st
     name = pipeline.output_name
     det_parts = [pd.read_parquet(cdir / f"{c}_{name}.parquet") for c in expected if c in complete]
     det = pd.concat(det_parts, ignore_index=True) if det_parts else pd.DataFrame()
+    del det_parts                     # the joined table is a copy: don't hold both (big runs)
     det.to_parquet(ddir / f"{deployment}_{name}.parquet", index=False)
     csv = ddir / f"{deployment}_{name}.csv"
     if len(det) <= CSV_MAX_ROWS:
@@ -182,6 +183,7 @@ def combine(settings: Settings, pipeline: Pipeline, country: str, deployment: st
             return pd.DataFrame()
     parts = [_read(cdir / f"{c}_files.csv") for c in expected if c in complete]
     files = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
+    del parts
     files.to_csv(ddir / f"{deployment}_files.csv", index=False)
 
     qa = {

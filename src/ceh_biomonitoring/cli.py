@@ -409,7 +409,8 @@ def cmd_run(args):
               "logs": str(rp.jobs / "logs")}
     if not args.no_auto_combine:
         argv = ["combine", p.name, "--deployment", dep, *where.split()]
-        cscript = slurm.write_command_job(s, f"combine_{p.name}_{dep}", argv, rp.jobs)
+        cscript = slurm.write_command_job(s, f"combine_{p.name}_{dep}", argv, rp.jobs,
+                                          mem=(s.get("slurm") or {}).get("combine_mem") or None)
         record["combine_job_id"] = slurm.submit(cscript, after=job)
     chunks.write_json(rp.jobs / "job.json", record)
     progress.write_progress_file(rp, p.name, place, dep, where)

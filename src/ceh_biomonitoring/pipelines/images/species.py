@@ -418,10 +418,12 @@ def write_fingerprints(path: Path, keys: list[tuple[str, str]], fps: list[np.nda
                         crop_status=np.array([k[1] for k in keys]), model=np.array(model))
 
 
-def read_fingerprints(path: Path) -> tuple[pd.DataFrame, np.ndarray, str]:
+def read_fingerprints(path: Path, dtype=np.float32) -> tuple[pd.DataFrame, np.ndarray, str]:
+    """dtype=None keeps them as stored (half precision): half the memory, for big runs."""
     z = np.load(path, allow_pickle=False)
+    fps = z["fingerprints"]
     return (pd.DataFrame({"image_path": z["image_path"], "crop_status": z["crop_status"]}),
-            z["fingerprints"].astype(np.float32), str(z["model"]))
+            fps if dtype is None else fps.astype(dtype), str(z["model"]))
 
 
 KEY = ["image_path", "crop_status"]

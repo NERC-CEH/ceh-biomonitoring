@@ -91,6 +91,18 @@ WHY = {"TIMEOUT": "ran out of time", "OUT_OF_MEMORY": "ran out of memory", "CANC
 
 
 # ------------------------------------------------------------------ one run
+def _joined_since(paths, finished_parts: list) -> bool:
+    """The parts have been joined, and not before a part was (re)done: old results from an earlier run don't count."""
+    qa = paths.root / f"{paths.root.name}_qa.json"
+    if not _read(qa).get("complete"):
+        return False
+    try:
+        newest = max((f.stat().st_mtime for f in finished_parts if f.exists()), default=0)
+        return qa.stat().st_mtime >= newest
+    except OSError:
+        return True
+
+
 def run_progress(paths, check_slurm: bool = True) -> dict:
     """Everything `cehbio status` says about one deployment's run."""
     man = _read(paths.manifest)
@@ -111,7 +123,7 @@ def run_progress(paths, check_slurm: bool = True) -> dict:
             "running": len(st["running"]), "failed": len(st["failed"]), "files_done": files_done,
             "files_failed": files_failed, "detections": detections, "job": job, "slurm": {},
             "stopped": [], "errors": {n: sums[n].get("error", "") for n in st["failed"]},
-            "combined": bool(_read(paths.root / f"{paths.root.name}_qa.json").get("complete")),
+            "combined": _joined_since(paths, [paths.chunks / f"{n}_summary.json" for n in st["complete"]]),
             "started": min(starts).isoformat() if starts else None}
     if job.get("job_id") and check_slurm and has_slurm():
         info["slurm"] = slurm_tasks(job["job_id"])
@@ -125,6 +137,10 @@ def run_progress(paths, check_slurm: bool = True) -> dict:
                 info["stopped"].append((name, WHY.get(state or "", "stopped without finishing")))
         if job.get("combine_job_id"):
             info["combine_waiting"] = bool(slurm_tasks(job["combine_job_id"]))
+            if not info["combine_waiting"]:
+                ended = slurm_ended(job["combine_job_id"]).get("", "")
+                if ended and ended != "COMPLETED":
+                    info["combine_failed"] = WHY.get(ended, ended.lower())
     if not job.get("job_id") and st["running"]:
         # run on this machine: a part that hasn't moved for 12 hours was interrupted (laptop shut, Ctrl+C)
         for name in st["running"]:
@@ -228,6 +244,13 @@ def next_step(info: dict, pipeline: str, deployment: str, place_args: str) -> st
     if st == "finished: joining the results":
         if info.get("combine_waiting"):
             return "nothing: the results will be joined automatically in a moment"
+        if info.get("combine_failed"):
+            more = (" Run it again with more memory: sbatch --mem=64G working/jobs/combine_*.sbatch (in the "
+                    "results folder). To give it more every time, add  slurm: {combine_mem: 64G}  to "
+                    "~/.config/ceh-biomonitoring/settings.yml."
+                    if "memory" in info["combine_failed"] else "")
+            return (f"the job that joins the parts {info['combine_failed']}, so the results in the folder are "
+                    f"from before.{more} Or run: cehbio combine {pipeline}{place_args} --deployment {deployment}")
         return f"cehbio combine {pipeline}{place_args} --deployment {deployment}"
     if st.startswith("stopped"):
         return f"look at the problems above, then run the same command again ({again}); finished parts are kept"

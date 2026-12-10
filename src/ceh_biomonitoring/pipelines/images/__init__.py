@@ -75,8 +75,9 @@ def make_tracks(rows: pd.DataFrame, params: dict, ddir: Path, deployment: str):
         f = relist.guesses_file(ddir, deployment).with_name(f"{deployment}_fingerprints.npz")
     fps = {}
     if f.exists():
-        k, a, _ = read_fingerprints(f)
+        k, a, _ = read_fingerprints(f, dtype=None)       # half precision, as stored: rows are views, not copies
         fps = {(Path(str(p)).name, c): v for p, c, v in zip(k["image_path"], k["crop_status"], a)}
+        del k
     else:
         print("NOTE: no fingerprints for careful tracking (no species model ran): using place and size only.",
               flush=True)

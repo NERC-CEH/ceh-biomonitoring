@@ -37,11 +37,35 @@ def join_parts(ddir: Path, deployment: str, part: str, unique: bool = True) -> P
     parts = _parts(ddir, part)
     if not parts:
         return None
-    g = pd.concat([pd.read_parquet(p) for p in parts], ignore_index=True)
-    if unique:
-        g = g.drop_duplicates(KEY + ["rank"])
+    import pyarrow as pa
+    import pyarrow.parquet as pq
     out = guesses_file(ddir, deployment).with_name(f"{deployment}_{part}")
-    g.to_parquet(out, index=False)
+    tmp = out.with_name(out.name + ".part")
+    writer, schema = None, None
+    try:
+        for p in parts:                               # a part holds whole photos, so duplicates are within it
+            g = pd.read_parquet(p)
+            if unique and "rank" in g:
+                g = g.drop_duplicates(KEY + ["rank"])
+            t = pa.Table.from_pandas(g, preserve_index=False)
+            if writer is None:
+                schema = t.schema
+                writer = pq.ParquetWriter(tmp, schema)
+            writer.write_table(t.select(schema.names).cast(schema) if t.schema != schema else t)
+            del g, t
+    except (pa.ArrowInvalid, pa.ArrowTypeError, KeyError):
+        # parts that don't line up (e.g. a column empty in one part): join them the simple way
+        if writer is not None:
+            writer.close()
+            writer = None
+        g = pd.concat([pd.read_parquet(p) for p in parts], ignore_index=True)
+        if unique and "rank" in g:
+            g = g.drop_duplicates(KEY + ["rank"])
+        g.to_parquet(tmp, index=False)
+    finally:
+        if writer is not None:
+            writer.close()
+    tmp.replace(out)
     return out
 
 
@@ -57,13 +81,24 @@ def join_fingerprints(ddir: Path, deployment: str) -> Path | None:
     parts = _parts(ddir, "fingerprints.npz")
     if not parts:
         return None
-    keys, arrs, model = [], [], ""
-    for p in parts:
-        k, a, model = read_fingerprints(p)
-        keys += list(zip(k["image_path"], k["crop_status"]))
-        arrs.append(a)
+    sizes, dim = [], 0
+    for p in parts:                                   # sizes first, without loading the fingerprints
+        with np.load(p, allow_pickle=False) as z:
+            n, dim = z["fingerprints"].shape if z["fingerprints"].ndim == 2 else (0, dim)
+            sizes.append(n)
+    arr = np.empty((sum(sizes), dim), dtype=np.float16)
+    paths_, crops_, model, i = [], [], "", 0
+    for p, n in zip(parts, sizes):
+        k, a, model = read_fingerprints(p, dtype=None)
+        arr[i:i + n] = a
+        i += n
+        paths_.append(k["image_path"].to_numpy(dtype=str))      # text, not objects: np.load refuses objects
+        crops_.append(k["crop_status"].to_numpy(dtype=str))
+        del a
     out = guesses_file(ddir, deployment).with_name(f"{deployment}_fingerprints.npz")
-    write_fingerprints(out, keys, list(np.concatenate(arrs)), model)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(out, fingerprints=arr, image_path=np.concatenate(paths_) if paths_ else np.array([]),
+                        crop_status=np.concatenate(crops_) if crops_ else np.array([]), model=np.array(model))
     return out
 
 

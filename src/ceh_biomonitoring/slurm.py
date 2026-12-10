@@ -87,7 +87,7 @@ echo "[$(date -Is)] {job_name} on $(hostname)"
 
 
 def write_command_job(settings: Settings, job_name: str, argv: list[str], job_dir: Path,
-                      use_gpu: bool = False) -> Path:
+                      use_gpu: bool = False, mem: str | None = None) -> Path:
     """A one-task job that runs `cehbio <argv>` with this machine's Slurm settings (any cluster)."""
     s = settings.get("slurm") or {}
     g = s.get("gpu") or {}
@@ -98,7 +98,7 @@ def write_command_job(settings: Settings, job_name: str, argv: list[str], job_di
         "account": (g.get("account") if use_gpu else None) or s.get("account"),
         "partition": g.get("partition") if use_gpu else s.get("partition"),
         "qos": (g.get("qos") if use_gpu else None) or s.get("qos"),
-        "time": s.get("time"), "mem": s.get("mem"), "cpus-per-task": s.get("cpus"),
+        "time": s.get("time"), "mem": mem or s.get("mem"), "cpus-per-task": s.get("cpus"),
         "gres": g.get("gres") if use_gpu else None,
         "exclude": g.get("exclude") if use_gpu else None,     # GPU nodes whose GPU isn't working
     }

@@ -14,6 +14,7 @@ Every run still records the exact versions it used, so results stay reproducible
 from __future__ import annotations
 
 import json
+import importlib
 import os
 import subprocess
 import sys
@@ -141,7 +142,11 @@ def update(pull: bool = True, fetch_models: bool = True) -> None:
                 if _run(["git", "-C", str(d), "pull", "--ff-only"]) != 0:
                     print("  (could not update this folder automatically: local changes? Continuing.)")
 
-    # 2. newest packages for the installed pipelines
+    # 2. newest packages for the installed pipelines. Add-ons first: their code may have moved since they were
+    #    installed, and the installed record still points at the old place until they're installed again
+    for d in plugin_dirs:
+        _run([sys.executable, "-m", "pip", "install", "--quiet", "--no-deps", "-e", str(d)], env=env)
+    importlib.invalidate_caches()
     installed = [n for n, _, extra, ok, _ in pipelines.available() if ok and n in EXTRAS]
     if "birds" in installed and sys.platform.startswith("linux") and _has_dist("nvidia-cudnn-cu12"):
         installed.append("gpu")              # keep TensorFlow's GPU build, so Perch can use GPUs

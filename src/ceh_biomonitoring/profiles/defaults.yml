@@ -37,6 +37,7 @@ slurm:
   qos: ""
   time: "08:00:00"
   mem: 16G
+  combine_mem: ""        # memory for the job that joins the parts (default: mem); big runs need more
   cpus: 1
   max_parallel: 25
   gpu:

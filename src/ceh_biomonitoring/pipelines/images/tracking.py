@@ -133,7 +133,7 @@ def track_species(df: pd.DataFrame) -> pd.DataFrame:
 
 def with_empty_photos(detections: pd.DataFrame, files: pd.DataFrame) -> pd.DataFrame:
     """The crops, plus a row for each photo with no insects (a missed photo counts for tracking)."""
-    rows = detections.copy()
+    rows = detections                 # not copied: the tracking steps copy what they change
     if len(files) and "status" in files:
         empty = files[files["status"] == "no_detections"].copy()
         if len(empty):
