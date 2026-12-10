@@ -489,3 +489,22 @@ def test_every_file_failed_is_failed_not_finished():
     assert progress._state(i).startswith("FAILED")
     i["files_failed"] = 1
     assert progress._state(i) == "finished"
+
+
+def test_rerun_with_different_settings_stops_before_mixing(tmp_path):
+    """A rerun keeps finished parts, so changing settings would mix them: stop and say how to fix it."""
+    from types import SimpleNamespace
+    from ceh_biomonitoring import cli
+    rp = SimpleNamespace(chunks=tmp_path / "chunks", params=tmp_path / "run_params.json")
+    rp.chunks.mkdir()
+    before = {"species_approach": "hierarchical", "tracking": "careful", "batch_size": 64, "region": "uk"}
+    rp.params.write_text(json.dumps({"params": before}))
+    now = {**before, "species_approach": "country", "tracking": "simple", "batch_size": 8}
+    cli._same_settings_as_before(rp, now)                       # no finished parts yet: fine
+    (rp.chunks / "d_chunk_00001_summary.json").write_text(json.dumps({"status": "complete"}))
+    with pytest.raises(SystemExit) as e:
+        cli._same_settings_as_before(rp, now)
+    msg = str(e.value)
+    assert "--set species_approach=hierarchical --set tracking=careful" in msg and "batch_size" not in msg
+    assert "--redo" in msg
+    cli._same_settings_as_before(rp, {**before, "batch_size": 8})   # batch size doesn't change results

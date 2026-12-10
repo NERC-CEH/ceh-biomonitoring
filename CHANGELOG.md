@@ -1,6 +1,9 @@
 # Changes
 
-## Unreleased
+## 0.5.6 (10 December 2026)
+
+**Running again**
+- **A rerun with different settings now stops instead of mixing them.** Finished parts are kept when you run again, so leaving out a setting (for example `--set species_approach=hierarchical`) used to make the unfinished parts, and the combined results, with the defaults: some parts made one way, the rest another, and the combine step (tracking) using the new settings. Now `cehbio run` lists what changed and says how to carry on: the same settings as before, or `--redo` to start again. Batch size and device don't count.
 
 **Labelling packages (Mothbot)**
 - `cehbio validate prepare --species-list <csv> --species-list-only`: the package's list is your list alone. Without it, the species the models named are added too, which helps where the models know the place but offers experts species from elsewhere where they don't.

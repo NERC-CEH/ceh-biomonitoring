@@ -332,6 +332,35 @@ def _make_keys(s, p, place, deployment, args, c, device=None) -> list[Path]:
     return paths
 
 
+SETTINGS_THAT_DONT_CHANGE_RESULTS = {"batch_size", "device"}
+
+
+def _same_settings_as_before(rp, params: dict) -> None:
+    """Stop before a rerun mixes settings: finished parts are kept as they are, so running again with
+    different settings would leave some parts made one way and the rest (and the combined results) another."""
+    done = [f for f in rp.chunks.glob("*_summary.json")
+            if json.loads(f.read_text(encoding="utf-8")).get("status") == "complete"] if rp.chunks.is_dir() else []
+    if not done or not rp.params.exists():
+        return
+    try:
+        before = json.loads(rp.params.read_text(encoding="utf-8")).get("params") or {}
+    except (OSError, ValueError):
+        return
+    changed = {k: (before[k], params.get(k)) for k in before
+               if k in params and k not in SETTINGS_THAT_DONT_CHANGE_RESULTS and before[k] != params.get(k)}
+    if not changed:
+        return
+    lines = "\n".join(f"  {k}: {old!r} before, {new!r} now" for k, (old, new) in changed.items())
+    again = " ".join(f"--set {k}={'' if old is None else old}" for k, (old, _) in changed.items())
+    raise SystemExit(
+        f"This deployment already has {len(done)} finished part{'s' if len(done) != 1 else ''}, made with "
+        f"different settings:\n{lines}\n\nRunning now would mix the two: finished parts are kept as they are, and "
+        f"the rest (and the combined results) would use the new settings. Either:\n"
+        f"  - run with the same settings as before:  {again}\n"
+        f"  - or start again with the new settings: add --redo (every part runs again)\n"
+        f"To change only the species list on finished moth results: cehbio apply-list.")
+
+
 def cmd_run(args):
     s = _settings(args)
     p = pipelines.get(args.pipeline)
@@ -344,6 +373,8 @@ def cmd_run(args):
     if rp.legacy:
         print(f"(This run is in the old folder layout, {rp.root}. `cehbio tidy` moves it.)")
     layout.readme_top(s)
+    if not getattr(args, "redo", False):
+        _same_settings_as_before(rp, params)
     if getattr(args, "redo", False):
         cleared = 0
         for f in rp.chunks.glob("*_summary.json"):

@@ -1,3 +1,7 @@
+# cehbio 0.5.6
+
+- No R changes: the version follows the Python toolkit (a rerun with different settings now stops instead of mixing them; Mothbot `--species-list-only`).
+
 # cehbio 0.5.5
 
 - No R changes: the version follows the Python toolkit (fixes to Mothbot packages' species lists).
