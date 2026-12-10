@@ -185,7 +185,7 @@ def add_command(sub, common) -> None:
     s.set_defaults(func=run_sample)
 
     # ------------------------------------------------------------------ prepare
-    from .platforms import DEFAULT_FOR, PLATFORMS
+    from .platforms import BUILT_IN, DEFAULT_FOR, PLATFORMS
     q = vsub.add_parser("prepare", parents=[common], help="package a selection for a labelling platform",
                         description=import_module(".platforms", __name__).__doc__,
                         formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -328,7 +328,20 @@ def add_command(sub, common) -> None:
             a.out = str(folder / "3_answers" / f"{stem}_answers.csv")
         sel = pd.read_csv(a.selection, low_memory=False)
         paths = [Path(x) for x in a.returned]
-        if all(p.suffix == ".csv" for p in paths):
+        addon = None
+        for name, modname in PLATFORMS.items():         # add-on platforms read their own answer files
+            if name in BUILT_IN:
+                continue
+            try:
+                m = import_module(modname)
+            except Exception:  # noqa: BLE001 - an add-on that won't load can't read anything
+                continue
+            if hasattr(m, "reads") and hasattr(m, "collect") and all(m.reads(p) for p in paths):
+                addon = m
+                break
+        if addon is not None:
+            res = addon.collect(sel, paths)
+        elif all(p.suffix == ".csv" for p in paths):
             res = pd.concat([K.audio(p) for p in paths], ignore_index=True)
         else:
             res = K.mothbot(sel, [p for p in paths if p.suffix != ".csv"])

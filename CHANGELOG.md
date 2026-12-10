@@ -6,6 +6,9 @@
 - `cehbio validate prepare --species-list <csv> --species-list-only`: the package's list is your list alone. Without it, the species the models named are added too, which helps where the models know the place but offers experts species from elsewhere where they don't.
 - Your own species list can have a single column (`species`). Before, the toolkit could mistake the space in a species name for the separator and say the list had no `species` column.
 
+**Labelling platforms from add-ons**
+- Add-on packages can now add their own labelling platforms to `cehbio validate prepare --platform` (entry point group `ceh_biomonitoring.validation_platforms`). If a platform can read its experts' answer files back, `cehbio validate collect` uses it for them.
+
 ## 0.5.5 (9 December 2026)
 
 **Labelling packages (Mothbot)**
