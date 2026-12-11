@@ -11,7 +11,8 @@ the same numbers. Written to <results>/<pipeline>/<project>/report/data/, as .pa
   species        one row per deployment and species (or insect order): individuals, nights, scores
   about.json     what made it: models, settings, sources, credits, and every assumption (e.g. the clock)
   text.json      the report's words with their numbers (headlines, methods), so Python and R reports match
-  entoinsights/  the results in EntoInsights' format (AMI-system/EntoInsights), so its functions work too
+  entoinsights/  with --entoinsights only: the results in EntoInsights' format (AMI-system/EntoInsights),
+                 so its functions work too (a CSV of every row: big for big runs)
 
 A night runs noon to noon on the device's own clock, named by the evening it starts. Weather needs each
 deployment's place: from the results (latitude, longitude) or a sites file (--sites) with columns
@@ -113,6 +114,15 @@ def _decide_clock(site: dict, file_times: pd.Series, dep: str, notes: list) -> s
     return "UTC"
 
 
+def _read_columns(f: Path, cols: list[str]) -> pd.DataFrame:
+    """Only these columns of a results file (those it has), so a big run's file isn't read whole."""
+    if not f.exists():
+        return pd.DataFrame()
+    import pyarrow.parquet as pq
+    have = [c for c in cols if c in pq.read_schema(f).names]
+    return pd.read_parquet(f, columns=have) if have else pd.DataFrame()
+
+
 def _file_times(files: pd.DataFrame, det: pd.DataFrame) -> pd.Series:
     t = pd.Series(pd.NaT, index=files.index, dtype="datetime64[ns]")
     for c in ("image_datetime", "file_datetime"):
@@ -200,7 +210,8 @@ def _provenance(paths) -> dict:
 
 
 def build(settings, pipeline: str, project: str, deployments: list[str] | None = None, sites: str | None = None,
-          weather: str | None = None, out: Path | None = None, use: str | None = None) -> dict:
+          weather: str | None = None, out: Path | None = None, use: str | None = None,
+          entoinsights: bool = False) -> dict:
     runs = [r for r in layout.all_runs(settings.outputs_root) if r[0] == pipeline and r[1] == project
             and (not deployments or r[2] in deployments)]
     if not runs:
@@ -221,7 +232,7 @@ def build(settings, pipeline: str, project: str, deployments: list[str] | None =
             notes.append(f"{dep}: not combined yet (no {f_files.name}), left out")
             continue
         files = pd.read_csv(f_files, low_memory=False)
-        det = pd.read_parquet(f_det) if f_det.exists() else pd.DataFrame()
+        det = _read_columns(f_det, ["latitude", "longitude"])     # only what's used: big runs have millions of rows
         files["when"] = _file_times(files, det)
         files["night"] = night_of(files["when"])
         site = _site(dep, site_table, det)
@@ -284,7 +295,7 @@ def build(settings, pipeline: str, project: str, deployments: list[str] | None =
                          "files_outside_deployment": int(nights.loc[~nights["in_deployment"].astype(bool), "files"].sum()),
                          "individuals": int(len(ind)), "taxa": int(ind["taxon"].nunique()) if len(ind) else 0,
                          **site, "clock_used": clock})
-        if pipeline in ("images", "birds"):
+        if entoinsights and pipeline in ("images", "birds"):
             from .entoinsights import export
             got = export(rp.root, dep, pipeline, site, out / "entoinsights")
             if got is None and pipeline == "birds":
@@ -332,11 +343,13 @@ def add_command(sub, common) -> None:
                    help="default: open-meteo for non-commercial projects, era5-land for commercial ones (needs your own "
                         "free Copernicus key: cehbio weather-setup)")
     p.add_argument("--out", help="folder for the tables (default <results>/<pipeline>/<project>/report/data)")
+    p.add_argument("--entoinsights", action="store_true",
+                   help="also write a copy in EntoInsights' format (a CSV of every row, in entoinsights/)")
 
     def go(a):
         from ..settings import Settings
         r = build(Settings.load(getattr(a, "profile", None)), a.pipeline, a.project, a.deployment, a.sites,
-                  a.weather, Path(a.out) if a.out else None, use=a.use)
+                  a.weather, Path(a.out) if a.out else None, use=a.use, entoinsights=a.entoinsights)
         print(f"{r['deployments']} deployments, {r['nights']} nights, {r['individuals']:,} individuals, "
               f"{r['species']} species rows -> {r['out']}")
         for n in r["notes"]:

@@ -13,3 +13,5 @@ params:
   images:
     box_threshold: 0.2
     max_crops_per_image: 100
+    pixels_per_mm: 10.5             # about 267 pixels per inch on the sheet; it varies across the sheet, so
+                                    # outline sizes are approximate. Measure a ruler photo for your own set-up

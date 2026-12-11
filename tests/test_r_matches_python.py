@@ -128,10 +128,10 @@ def _both(tmp_path, pipeline, project, sites_rows, weather="none", use="noncomme
     shutil.copytree(tmp_path / "py", tmp_path / "r")
     s = Settings.load(profile="local", overrides={"outputs_root": str(tmp_path / "py"), "tmp_root": str(tmp_path / "tmp")},
                       settings_file=tmp_path / "none.yml")
-    D.build(s, pipeline, project, sites=str(sites), weather=weather, use=use)
+    D.build(s, pipeline, project, sites=str(sites), weather=weather, use=use, entoinsights=True)
     code = (f'options(cehbio.results = "{(tmp_path / "r").as_posix()}"); '
             f'cehbio::cehbio_report_data("{pipeline}", "{project}", sites = "{sites.as_posix()}", weather = "{weather}", '
-            f'use = "{use}")')
+            f'use = "{use}", entoinsights = TRUE)')
     r = subprocess.run([RSCRIPT, "-e", code], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr[-3000:]
     return (tmp_path / "py" / pipeline / project / "report" / "data", tmp_path / "r" / pipeline / project / "report" / "data")

@@ -1,3 +1,7 @@
+# cehbio 0.5.8
+
+- `cehbio_report_data()` makes the EntoInsights copy only when asked: `entoinsights = TRUE`.
+
 # cehbio 0.5.7
 
 - No R changes: the version follows the Python toolkit (the joining step of big moth runs uses much less memory and can be given more; `cehbio update` copes with add-ons that moved code).

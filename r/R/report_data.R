@@ -1,6 +1,6 @@
 # The report tables, made in R with no Python: the R twin of the toolkit's reporting/data.py. Both make
 # the same files, with the same numbers and words, in <results>/<pipeline>/<project>/report/data/:
-#   deployments, nights, individuals, species (.parquet and .csv), about.json, text.json, entoinsights/
+#   deployments, nights, individuals, species (.parquet and .csv), about.json, text.json, entoinsights/ (if asked)
 
 # A setting from ~/.config/ceh-biomonitoring/settings.yml (e.g. "outputs_root", "cache_dir" under models).
 .setting <- function(key, default = NULL) {
@@ -209,7 +209,7 @@
 #' Make the report tables for a project
 #'
 #' Writes deployments, nights (with weather and the moon), individuals and species tables to
-#' `<results>/<pipeline>/<project>/report/data/`, with about.json, text.json and an EntoInsights copy.
+#' `<results>/<pipeline>/<project>/report/data/`, with about.json, text.json and (if asked) an EntoInsights copy.
 #' Made in R, with no Python needed; the Python toolkit's `cehbio report-data` makes the same tables.
 #' See `read_report_data()`.
 #'
@@ -221,14 +221,16 @@
 #'   licence checks. If not given you're asked, and the answer is remembered for the project
 #' @param weather default: "open-meteo" for non-commercial projects, "era5-land" for commercial ones
 #'   (needs your own free Copernicus key: `cehbio_weather_setup()`); or "none"
+#' @param entoinsights also write a copy in EntoInsights' format (a CSV of every row, in `entoinsights/`)
 #' @param engine "r" (default) or "python" (the toolkit's `cehbio report-data`, if it's installed)
 #' @return a summary list, invisibly
 #' @export
 cehbio_report_data <- function(pipeline, project, deployments = NULL, sites = NULL, use = NULL, weather = NULL,
-                               engine = "r") {
+                               entoinsights = FALSE, engine = "r") {
   if (engine == "python") {
     return(invisible(cehbio("report-data", pipeline, .opt("project", project), .opt("sites", sites), .opt("use", use),
-                            .opt("weather", weather), if (length(deployments)) c("--deployment", deployments))))
+                            .opt("weather", weather), if (length(deployments)) c("--deployment", deployments),
+                            if (isTRUE(entoinsights)) "--entoinsights")))
   }
   pipeline <- match.arg(pipeline, c("birds", "bats", "images"))
   runs <- .runs(pipeline, project)
@@ -315,7 +317,7 @@ cehbio_report_data <- function(pipeline, project, deployments = NULL, sites = NU
     for (k in c("latitude", "longitude", "timezone", "clock", "start", "end")) if (is.null(row[[k]])) row[[k]] <- NA
     row$clock_used <- clock
     dep_rows[[length(dep_rows) + 1]] <- row
-    if (pipeline %in% c("images", "birds")) {
+    if (isTRUE(entoinsights) && pipeline %in% c("images", "birds")) {
       got <- .entoinsights(root, dep, pipeline, site, file.path(out, "entoinsights"))
       if (is.null(got) && pipeline == "birds") notes <- c(notes, paste0(dep, ": no EntoInsights copy (it reads BirdNET results only)"))
     }

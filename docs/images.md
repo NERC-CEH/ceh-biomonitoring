@@ -69,7 +69,7 @@ cehbio run images --folder E:/trap_photos --project farm1 --deployment farm1-202
 | `save_crops` | `false` | also save every crop as a `.jpg` |
 | `save_outlines` | `false` | each insect's outline, area, length and width, for biomass (see below) |
 | `save_overlays` | `false` | flat-bug's overlay of each photo, with every insect's outline drawn on |
-| `pixels_per_mm` | | the camera's scale: outline sizes also in mm and mm² |
+| `pixels_per_mm` | AMI trap 10.5, LepiSense 9.6 | the camera's scale: outline sizes also in mm and mm² |
 | `detector_score_threshold` | flat-bug's (0.2) | flat-bug's own cut-off: lower finds fainter insects (see pale moths) |
 | `detector_min_size` | flat-bug's (32) | smallest insect reported, in pixels (square root of the box area) |
 | `enhance_contrast` | `false` | boost contrast for detection only (see pale moths) |
@@ -177,7 +177,7 @@ Every crop then gets:
 
 These are the usual inputs for length-weight or area-weight equations to estimate biomass. `save_overlays` saves flat-bug's own picture of each photo, with the outlines drawn on, to `working/chunks/*_keep/overlays/`, so you can check them.
 
-**`pixels_per_mm`:** photograph a ruler on the sheet with the same camera set-up, and divide a measured distance in pixels by its length in mm.
+**`pixels_per_mm`:** the AMI trap and LepiSense device settings give a typical scale (10.5 and 9.6 pixels per mm). It varies across the sheet, more on the AMI trap, so sizes are approximate. For your own set-up, photograph a ruler on the sheet with the same camera, divide a measured distance in pixels by its length in mm, and give it with `--set pixels_per_mm=...`.
 
 ## Pale moths
 

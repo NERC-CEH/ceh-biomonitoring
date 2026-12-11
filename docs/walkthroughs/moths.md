@@ -107,7 +107,7 @@ Useful settings (add each as `--set name=value`):
 | `species_list=...` | guesses only from these species (or `species_list_action=reweight`: the list nudges the scores instead, so a species missing from it can still be named when the model is very sure) |
 | `box_threshold=0.2` | the detector's cut-off: lower finds fainter insects, and more things that aren't |
 | `mask=masks/trap-1.png` | areas always in view to ignore, such as a cable or the trap's edge ([Masks](../images.md#masks-other-things-always-in-view)) |
-| `save_outlines=true`, `pixels_per_mm=...` | each insect's outline and size, for biomass |
+| `save_outlines=true` (and `pixels_per_mm=...` if not an AMI trap or LepiSense) | each insect's outline and size, for biomass |
 
 **Follow it:** `cehbio status` (or `cehbio status --watch`). If a run stops, run the same command again: finished parts are kept. On a cluster with Slurm, the same command sends the work to the cluster, on GPUs where there are any ([Running and results](../running.md)).
 

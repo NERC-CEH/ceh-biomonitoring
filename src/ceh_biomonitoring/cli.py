@@ -346,8 +346,11 @@ def _same_settings_as_before(rp, params: dict) -> None:
         before = json.loads(rp.params.read_text(encoding="utf-8")).get("params") or {}
     except (OSError, ValueError):
         return
+    ignore = set(SETTINGS_THAT_DONT_CHANGE_RESULTS)
+    if not before.get("save_outlines") and not params.get("save_outlines"):
+        ignore.add("pixels_per_mm")          # the scale only sizes outlines: no outlines, no difference
     changed = {k: (before[k], params.get(k)) for k in before
-               if k in params and k not in SETTINGS_THAT_DONT_CHANGE_RESULTS and before[k] != params.get(k)}
+               if k in params and k not in ignore and before[k] != params.get(k)}
     if not changed:
         return
     lines = "\n".join(f"  {k}: {old!r} before, {new!r} now" for k, (old, new) in changed.items())

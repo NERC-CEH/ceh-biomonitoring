@@ -68,7 +68,7 @@ cehbio_report("images", "farm1")                               # one HTML report
 
 `cehbio_report_data()` makes the tables in R, by the same rules as Python's `cehbio report-data` (an automatic check makes sure the two give identical tables). `cehbio_report()` writes to the same folder as the Python report (`<results>/<pipeline>/<project>/report/`), with the same words, so the two reports say the same thing. See [Reporting](reporting.md) for what's in the tables and the sites file.
 
-With [EntoInsights](https://github.com/AMI-system/EntoInsights):
+With [EntoInsights](https://github.com/AMI-system/EntoInsights) (make the copy with `cehbio_report_data(..., entoinsights = TRUE)`):
 
 ```r
 w <- EntoInsights::wrangle_results(file.path(d$folder, "entoinsights", "dep000123_combined_results.csv"), taxa = "moth")

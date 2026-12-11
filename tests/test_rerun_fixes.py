@@ -76,3 +76,22 @@ def test_joined_parts_read_back_the_same(tmp_path):
     assert arr.dtype == np.float16 and np.array_equal(arr, np.concatenate(want))
     g = pd.read_parquet(relist.join_guesses(tmp_path, "dep"))
     assert len(g) == 24 and not g.duplicated(["image_path", "crop_status", "rank"]).any()
+
+
+def test_trap_scales_and_the_guard(tmp_path):
+    import json
+    from types import SimpleNamespace
+    import pytest
+    from ceh_biomonitoring import devices
+    from ceh_biomonitoring.cli import _same_settings_as_before
+    assert devices.get("ami-trap")["params"]["images"]["pixels_per_mm"] == 10.5
+    assert devices.get("lepisense")["params"]["images"]["pixels_per_mm"] == 9.6
+    chunks = tmp_path / "chunks"
+    chunks.mkdir()
+    (chunks / "d_chunk_00001_summary.json").write_text(json.dumps({"status": "complete"}))
+    params = tmp_path / "run_params.json"
+    params.write_text(json.dumps({"params": {"pixels_per_mm": None, "save_outlines": False}}))
+    rp = SimpleNamespace(chunks=chunks, params=params)
+    _same_settings_as_before(rp, {"pixels_per_mm": 10.5, "save_outlines": False})     # no outlines: no difference
+    with pytest.raises(SystemExit):
+        _same_settings_as_before(rp, {"pixels_per_mm": 10.5, "save_outlines": True})

@@ -86,7 +86,7 @@ def test_report_data_tables(settings, monkeypatch, tmp_path):
     sites = tmp_path / "sites.csv"
     pd.DataFrame({"deployment": ["trap-1"], "latitude": [51.60], "longitude": [-1.12],
                   "timezone": ["Europe/London"], "clock": ["local"], "country": ["England"]}).to_csv(sites, index=False)
-    r = D.build(settings, "images", "farm", sites=str(sites), use="noncommercial")
+    r = D.build(settings, "images", "farm", sites=str(sites), use="noncommercial", entoinsights=True)
     out = settings.outputs_root / "images" / "farm" / "report" / "data"
     assert r["out"] == str(out) and r["deployments"] == 1
     nights = pd.read_parquet(out / "nights.parquet")

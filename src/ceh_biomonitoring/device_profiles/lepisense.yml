@@ -15,4 +15,6 @@ params:
   images:
     box_threshold: 0.2
     max_crops_per_image: 100
+    pixels_per_mm: 9.6              # about 245 pixels per inch on the landing board (approximate: measure a
+                                    # ruler photo for your own set-up)
     ring_light: auto                # boxes on the ring light, its LED board and its screws are removed

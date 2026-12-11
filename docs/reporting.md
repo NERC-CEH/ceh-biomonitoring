@@ -36,7 +36,7 @@ cehbio report-data images --project farm1 --sites sites.csv
 | `species` | deployment and species | individuals, nights seen, first and last night, mean and best score; for moths, with a sure score set, `individuals_sure` |
 | `about.json` | | models and versions, weather source and its credit, and every assumption made (e.g. which clock) |
 | `text.json` | | the reports' words with their numbers, and the colours, shared by the Python and R reports |
-| `entoinsights/` | | the results in [EntoInsights](https://github.com/AMI-system/EntoInsights)' format, so its R functions work on them too |
+| `entoinsights/` | with `--entoinsights` | the results in [EntoInsights](https://github.com/AMI-system/EntoInsights)' format, so its R functions work on them too |
 
 **Sure moth names.** If the moth run had a sure score (`species_sure_score`, or `cehbio apply-list ... --sure-score`), each moth in `individuals` has `sure` (its score is at least that), the `species` table counts them (`individuals_sure`), and the reports say how many moths were named that surely, with a `sure` column in the species table. The rest are best checked by an expert or reported at genus or family. Without a sure score, nothing changes.
 
@@ -119,6 +119,8 @@ Each site's weather takes a minute or two the first time (Copernicus queues requ
 **The moon:** each night has how full the moon was (`moon_illumination`, 0 new to 1 full), and the share of the working hours it was above the horizon (`moon_up_share`).
 
 ## With EntoInsights (R)
+
+Make the copy first: `cehbio report-data images --project farm1 --entoinsights` (in R, `cehbio_report_data(..., entoinsights = TRUE)`). It's a CSV of every row, so it's off unless asked for.
 
 ```r
 library(EntoInsights)

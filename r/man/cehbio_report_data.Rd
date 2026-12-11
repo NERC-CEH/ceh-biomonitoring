@@ -11,6 +11,7 @@ cehbio_report_data(
   sites = NULL,
   use = NULL,
   weather = NULL,
+  entoinsights = FALSE,
   engine = "r"
 )
 }
@@ -30,6 +31,8 @@ licence checks. If not given you're asked, and the answer is remembered for the 
 \item{weather}{default: "open-meteo" for non-commercial projects, "era5-land" for commercial ones
 (needs your own free Copernicus key: \code{cehbio_weather_setup()}); or "none"}
 
+\item{entoinsights}{also write a copy in EntoInsights' format (a CSV of every row, in \verb{entoinsights/})}
+
 \item{engine}{"r" (default) or "python" (the toolkit's \verb{cehbio report-data}, if it's installed)}
 }
 \value{
@@ -37,7 +40,7 @@ a summary list, invisibly
 }
 \description{
 Writes deployments, nights (with weather and the moon), individuals and species tables to
-\verb{<results>/<pipeline>/<project>/report/data/}, with about.json, text.json and an EntoInsights copy.
+\verb{<results>/<pipeline>/<project>/report/data/}, with about.json, text.json and (if asked) an EntoInsights copy.
 Made in R, with no Python needed; the Python toolkit's \verb{cehbio report-data} makes the same tables.
 See \code{read_report_data()}.
 }
