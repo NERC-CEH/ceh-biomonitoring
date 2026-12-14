@@ -123,6 +123,21 @@ In R: `cehbio_uploaded_files("dep000123")` returns a table (file name, size, whe
 
 Big deployments take a while to list: the store sends 1,000 files at a time. `--name-prefix` (R: `name_prefix`) lists part of one, e.g. one month.
 
+## Run the analysis yourself on what you've uploaded
+
+You don't need to download a whole deployment first. Add `--from-ukceh` to `cehbio run`, with your deployment ID (or part of its site name):
+
+```bash
+cehbio run images --deployment dep000123 --from-ukceh --device ami-trap
+cehbio run birds --deployment "Site name" --from-ukceh --project my-site-2026
+```
+
+In R: `cehbio_run("images", deployment = "dep000123", from_ukceh = TRUE, device = "ami-trap")`.
+
+It uses your own upload login, so you only ever see your own deployments. The run is split into parts as usual; each part fetches just its own batch of files, runs on them, and deletes its copies. So you don't need room for the whole deployment on your computer. The files on the UKCEH store are only read: nothing there is ever changed or deleted. Results go in your results folder under `--project` (default: the deployment's country, e.g. `costa-rica`), and `cehbio status`, `cehbio report` and the rest work as for any other run.
+
+If you still have the original SD cards or drives, running on those with `--folder` is quicker, since nothing has to be downloaded.
+
 ## Good to know
 
 - **Your files are never changed, moved or deleted.** The tool only reads them.

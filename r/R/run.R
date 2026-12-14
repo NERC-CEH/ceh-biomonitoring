@@ -88,17 +88,21 @@ cehbio_check <- function() cehbio("check")
 #'   or "YYYY" (photos and bats go by night: photos before noon count as the night before)
 #' @param only only files whose path contains this text (any case), or whose name matches a pattern with
 #'   `*`, e.g. "2027*"; several for any of them
+#' @param from_ukceh TRUE to run on files you've already uploaded to UKCEH, instead of a folder: they're
+#'   fetched a batch at a time with your own upload login (no object-store key needed), and cleared away
+#'   after each part. `deployment` is then your deployment ID (or part of its site name)
 #' @param ... more options as name = value, e.g. `here = TRUE`, `files_per_chunk = 200`, or `redo = TRUE`
 #'   to run every part again (e.g. after every file failed)
 #' @export
 cehbio_run <- function(pipeline, folder = NULL, project = NULL, deployment, device = NULL, bucket = NULL,
-                       set = NULL, max_files = NULL, from = NULL, to = NULL, only = NULL, ...) {
+                       set = NULL, max_files = NULL, from = NULL, to = NULL, only = NULL, from_ukceh = FALSE, ...) {
   sets <- if (length(set)) as.vector(rbind("--set", paste0(names(set), "=", unlist(set)))) else character()
   more <- list(...)
   extra <- unlist(Map(function(n, v) .opt(gsub("_", "-", n), v), names(more), more))
   cehbio("run", pipeline, .opt("folder", folder), .opt("bucket", bucket), .opt("project", project),
          .opt("deployment", deployment), .opt("device", device), .opt("max-files", max_files),
-         .opt("from", from), .opt("to", to), unlist(lapply(only, function(o) .opt("only", o))), sets, extra)
+         .opt("from", from), .opt("to", to), unlist(lapply(only, function(o) .opt("only", o))),
+         .opt("from-ukceh", isTRUE(from_ukceh)), sets, extra)
 }
 
 #' How far runs have got

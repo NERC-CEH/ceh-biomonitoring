@@ -93,6 +93,15 @@ def run_chunk(settings: Settings, pipeline: Pipeline, chunk_json: Path, params: 
                                       "error": "file not found"})
                     continue
                 files.append((key, link_or_copy(src, stage / src.name)))
+        elif chunk.get("source") == "ukceh":
+            # Files uploaded to UKCEH, fetched with the person's own upload login (read-only links).
+            from . import fromukceh
+            for key, local, err in fromukceh.download(settings, chunk, stage):
+                if err:
+                    failed_dl.append({"source_key": key, "filename": Path(key).name, "status": "failed",
+                                      "error": f"download: {err}"})
+                else:
+                    files.append((key, local))
         else:
             s3 = objectstore.client(settings)
             for key, local, err in objectstore.download(s3, chunk["bucket_code"], chunk["keys"], stage):

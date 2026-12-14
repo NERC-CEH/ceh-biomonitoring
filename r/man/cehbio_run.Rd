@@ -16,6 +16,7 @@ cehbio_run(
   from = NULL,
   to = NULL,
   only = NULL,
+  from_ukceh = FALSE,
   ...
 )
 }
@@ -41,6 +42,10 @@ or "YYYY" (photos and bats go by night: photos before noon count as the night be
 
 \item{only}{only files whose path contains this text (any case), or whose name matches a pattern with
 \code{*}, e.g. "2027*"; several for any of them}
+
+\item{from_ukceh}{TRUE to run on files you've already uploaded to UKCEH, instead of a folder: they're
+fetched a batch at a time with your own upload login (no object-store key needed), and cleared away
+after each part. \code{deployment} is then your deployment ID (or part of its site name)}
 
 \item{...}{more options as name = value, e.g. \code{here = TRUE}, \code{files_per_chunk = 200}, or \code{redo = TRUE}
 to run every part again (e.g. after every file failed)}

@@ -1,3 +1,7 @@
+# cehbio 0.5.10
+
+- `cehbio_run(..., from_ukceh = TRUE)` runs a pipeline on files already uploaded to UKCEH, fetched a batch at a time with your own upload login (no object-store key; the store is only read).
+
 # cehbio 0.5.9
 
 - `cehbio_request_deployment()` gets the list of countries from the upload service, so a new login with no deployments yet can ask for its first one (before, the country list was empty).

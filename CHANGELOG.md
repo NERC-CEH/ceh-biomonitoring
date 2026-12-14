@@ -1,5 +1,10 @@
 # Changes
 
+## 0.5.10 (14 December 2026)
+
+**Run on what you've uploaded**
+- **`cehbio run <pipeline> --deployment dep000123 --from-ukceh`** (R: `cehbio_run(..., from_ukceh = TRUE)`) runs a pipeline on files already uploaded to UKCEH, with your own upload login: no object-store key, and only your own deployments. Each part fetches just its own batch of files (links for the whole batch in one request), runs, and deletes its copies, so there's no need to download the whole deployment first. The store is only read. Results go under `--project` (default: the deployment's country). On a cluster the login must be saved (credentials file or `CEHBIO_UPLOAD_USER` / `CEHBIO_UPLOAD_PASSWORD`). Older upload services give one link per file instead.
+
 ## 0.5.9 (14 December 2026)
 
 **Uploads: asking for your first deployment**

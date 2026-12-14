@@ -158,6 +158,18 @@ class UploadService:
             raise RuntimeError(f"Unexpected reply from generate-presigned-urls: {str(d)[:300]}")
         return urls
 
+    def download_links(self, base: dict, filenames: list[str]) -> dict[str, str] | None:
+        """Download links for many files of one of your deployments in one request, or None if this service
+        can't do that (an older version: then ask for one link per file)."""
+        try:
+            d = _retry(lambda: self._post("download-links/", {**base, "filenames": json.dumps(filenames)}))
+        except NotOffered:
+            return None
+        urls = d.get("urls") if isinstance(d, dict) else None
+        if not isinstance(urls, dict):
+            raise RuntimeError(f"Unexpected reply from download-links: {str(d)[:300]}")
+        return urls
+
     def download_link(self, base: dict, filename: str) -> str:
         return _retry(lambda: self._post("download-link/", {**base, "filename": filename}))["url"]
 

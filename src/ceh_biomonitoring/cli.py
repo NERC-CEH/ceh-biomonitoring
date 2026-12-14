@@ -5,6 +5,8 @@
   cehbio run bats --folder E:/cards/wood-1 --project my-woods --deployment wood-1
                                            list files, split them into parts, send them to the cluster
                                            (or run them here if this machine has no Slurm)
+  cehbio run images --deployment dep000123 --from-ukceh
+                                           run on files you've uploaded to UKCEH (your upload login)
   cehbio status                            every run, and how far it has got
   cehbio status bats --project my-woods --deployment wood-1 --watch
   cehbio combine bats --project my-woods --deployment wood-1
@@ -150,6 +152,12 @@ def _where(s, args, need_source: bool = True) -> dict:
     """Country row, a project bucket, or a local folder. Sets args.country to the output folder name.
     status/combine only read results, so with no place given they look at local-folder runs."""
     folder = getattr(args, "folder", None)
+    if need_source and getattr(args, "from_ukceh", False):
+        from . import fromukceh
+        c = fromukceh.place(s, args)
+        args.project = getattr(args, "project", None) or c["country_folder"]
+        args.country, args.place = c["country_folder"], args.project
+        return c
     if not args.country and not args.bucket and not folder:
         if need_source:
             raise SystemExit("Give --folder (files on disk) or --bucket (an object-store bucket).")
@@ -198,6 +206,14 @@ def _list_keys(s, p, deployment, args, c, exts, max_files=None, device=None) -> 
             raise SystemExit(f"No {', '.join(exts)} files in {folder}")
         return keys, data_type, where
     data_type = args.data_type or (device or {}).get("data_type") or p.data_type
+    if c.get("bucket_code") == "ukceh":
+        from . import fromukceh
+        b = fromukceh.base(c, deployment, data_type)
+        keys = fromukceh.list_keys(s, b, exts, max_files)
+        if not keys:
+            raise SystemExit(f"No {', '.join(exts)} files stored for {deployment} ({data_type}) on the UKCEH store. "
+                             f"`cehbio uploaded --deployment {deployment}` lists what is there; --data-type picks another type.")
+        return keys, data_type, {"source": "ukceh", "ukceh": b}
     prefix = f"{deployment}/{data_type}/"
     print(f"Listing s3://{c['bucket_code']}/{prefix} ...", flush=True)
     keys = objectstore.list_keys(objectstore.client(s), c["bucket_code"], prefix, exts, max_keys=max_files,
@@ -729,6 +745,9 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--no-new-check", action="store_true",
                    help="running again: don't look for files added since the deployment was listed")
     r.add_argument("--data-type", help="object-store folder, if not the pipeline's usual one")
+    r.add_argument("--from-ukceh", action="store_true",
+                   help="run on files you've already uploaded to UKCEH, fetched a batch at a time with your upload "
+                        "login (no object-store key needed; results go in --project, default the country)")
     r.add_argument("--here", action="store_true", help="run on this machine even if Slurm is available")
     r.add_argument("--dry-run", action="store_true", help="write the Slurm script but don't submit it")
     r.add_argument("--gpu", action="store_true", help="force a GPU job")
