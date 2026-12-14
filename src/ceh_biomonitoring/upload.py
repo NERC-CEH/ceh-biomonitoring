@@ -107,6 +107,14 @@ class UploadService:
             return list(self._deps)
         return self._post("get-deployments/", {})
 
+    def countries(self) -> list[str]:
+        """Countries a deployment can be asked for. Older services don't offer this: then the countries of
+        this login's own deployments (which is empty for someone asking for their first one)."""
+        try:
+            return sorted(self._post("countries/", {}))
+        except NotOffered:
+            return sorted({d["country"] for d in self.deployments() if d.get("country")})
+
     def exists(self, base: dict, filename: str) -> bool:
         d = _retry(lambda: self._post("check-file-exist/", {**base, "filename": filename}))
         if isinstance(d, dict):

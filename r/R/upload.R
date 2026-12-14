@@ -93,6 +93,14 @@
 
 .svc_deployments <- function(svc) .svc_post(svc, "get-deployments/", list())
 
+# Countries a deployment can be asked for; older services don't offer this, so fall back to this login's own
+# deployments (empty for someone asking for their first one).
+.svc_countries <- function(svc) {
+  r <- tryCatch(.svc_post(svc, "countries/", list()), cehbio_not_offered = function(e) NULL)
+  if (is.null(r)) r <- lapply(.svc_deployments(svc), function(d) d$country)
+  sort(unique(unlist(r)))
+}
+
 .svc_exists <- function(svc, base, filename) {
   d <- .retry(function() .svc_post(svc, "check-file-exist/", c(base, list(filename = filename))))
   if (is.list(d)) {
@@ -560,8 +568,10 @@ cehbio_deployments <- function(country = NULL, all = FALSE) {
 cehbio_request_deployment <- function(name = NULL, country = NULL, site = NULL, lat = NULL, lon = NULL, device_type = NULL,
                                       device_id = NULL, start = NULL, end = NULL, notes = NULL, yes = FALSE) {
   svc <- .service()
-  deps <- .svc_deployments(svc)
-  countries <- sort(unique(unlist(lapply(deps, function(d) d$country))))
+  countries <- .svc_countries(svc)
+  if (!length(countries))
+    stop("The upload service didn't give a list of countries. Please email UKCEH the site name, latitude and ",
+         "longitude, device ID and start date, and we'll set the deployment up.", call. = FALSE)
   message("Ask UKCEH for a new deployment: one device at one site for one survey period.\n")
   name <- name %||% .need_answer("Your full name: ")
   country <- .choose("Country:", countries, country)

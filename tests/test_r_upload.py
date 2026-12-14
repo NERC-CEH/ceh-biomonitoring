@@ -28,6 +28,7 @@ class Fake(BaseHTTPRequestHandler):
     fail_once: set = set()
     seen_fields: list = []
     batch = True                  # False: an older service without batch upload links (404)
+    countries = True              # False: an older service without the countries list (404)
     put_delay = 0.0               # seconds each upload takes
     lock = threading.Lock()
     now = most = 0                # uploads going at once, now and at most
@@ -51,6 +52,8 @@ class Fake(BaseHTTPRequestHandler):
         Fake.seen_fields.append(f)
         if self.path.endswith("get-deployments/"):
             return self._reply(200, DEPLOYMENTS)
+        if self.path.endswith("countries/") and Fake.countries:
+            return self._reply(200, ["Japan", "Thailand"])
         if self.path.endswith("check-file-exist/"):
             return self._reply(200, {"exists": f["filename"] in Fake.stored})
         if self.path.endswith("request-deployment/"):
@@ -219,6 +222,23 @@ def test_list_and_request_deployments_from_r(service):
     assert set(sent) == {"country", "location_name", "lat", "lon", "camera_id", "requested_by", "device_type",
                          "start_date", "end_date", "notes", "username", "password"}
     assert "Sent. Your deployment ID is dep000999" in r.stderr
+
+
+def test_first_deployment_can_be_in_a_country_this_login_has_none_in_from_r(service):
+    # the login only sees its own deployments (none in Japan); the country list comes from the service
+    code = ('id <- cehbio::cehbio_request_deployment(name = "Jo Bloggs", country = "Japan", site = "Tama", lat = 35.6, '
+            'lon = 139.4, device_type = "AMI trap", device_id = "cam10", start = "2027-05-01", yes = TRUE); '
+            'stopifnot(id == "dep000999")')
+    r = subprocess.run([RSCRIPT, "-e", code], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr[-2000:]
+    assert [f for f in Fake.seen_fields if "location_name" in f][-1]["country"] == "Japan"
+    Fake.countries = False                       # an older service: falls back to the login's own deployments
+    try:
+        code = code.replace('"Japan"', '"Thai"')
+        r = subprocess.run([RSCRIPT, "-e", code], capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr[-2000:]
+    finally:
+        Fake.countries = True
 
 
 def test_list_and_download_stored_files_from_r_and_python(service, tmp_path):

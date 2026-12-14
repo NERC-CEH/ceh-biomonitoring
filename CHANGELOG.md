@@ -1,5 +1,10 @@
 # Changes
 
+## 0.5.9 (14 December 2026)
+
+**Uploads: asking for your first deployment**
+- `cehbio deployments request` (and `cehbio_request_deployment()` in R) now gets the list of countries from the upload service. Before, it only offered the countries of your own deployments, so with a new login (no deployments yet) the country list was empty and no choice worked. Older upload services fall back to the old list.
+
 ## 0.5.8 (11 December 2026)
 
 **Insect sizes (biomass)**
@@ -9,7 +14,7 @@
 - **The EntoInsights copy is now only made when asked for** (`cehbio report-data ... --entoinsights`, or `entoinsights = TRUE` in R). It's a CSV of every row, so on big runs it was the largest file in the report folder; the main tables stay Parquet (with small CSV copies).
 - `cehbio report-data` (and the reports built on it) no longer reads every column of every insect: it reads only the place columns it needs, and writes the EntoInsights copy in batches. On a run of about 3 million insects it ran out of memory before.
 
- (10 December 2026)
+## 0.5.7 (10 December 2026)
 
 **Big moth runs: joining the parts uses much less memory**
 - Careful tracking keeps one compact copy of the insects' fingerprints instead of several (in a test, 2.2 GB became 0.4 GB for 120,000 insects), and the kept guesses (50 per insect) are joined part by part instead of all at once (1.3 GB became 0.4 GB). Results are the same.

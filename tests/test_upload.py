@@ -179,9 +179,11 @@ def test_deployment_request_is_sent(monkeypatch, tmp_path, capsys):
     sent = {}
 
     class Svc:
-        def deployments(self):
-            return [{"deployment_id": "dep000001", "country": "United Kingdom", "location_name": "Wood",
-                     "camera_id": "CAM1", "status": "active"}]
+        def deployments(self):                   # a new partner's login: no deployments of its own yet
+            return []
+
+        def countries(self):
+            return ["Thailand", "United Kingdom"]
 
         def _post(self, path, fields):
             sent.update(path=path, **fields)
@@ -200,6 +202,26 @@ def test_deployment_request_is_sent(monkeypatch, tmp_path, capsys):
                                      "--device-id", "X", "--start", "2027-05-01", "--notes", "", "--yes"])
     with pytest.raises(SystemExit):
         sites.request(bad, s)
+
+
+def test_countries_come_from_the_service_or_else_the_logins_own_deployments(monkeypatch):
+    svc = upload.UploadService("http://127.0.0.1:9/", "u", "p")
+
+    def post(path, fields):
+        if path == "countries/":
+            return ["United Kingdom", "Japan"]
+        return [{"country": "Thailand"}]
+
+    monkeypatch.setattr(svc, "_post", post)
+    assert svc.countries() == ["Japan", "United Kingdom"]
+
+    def older(path, fields):
+        if path == "countries/":
+            raise upload.NotOffered("HTTP 404 at countries/")
+        return [{"country": "Thailand"}, {"country": "Thailand"}]
+
+    monkeypatch.setattr(svc, "_post", older)
+    assert svc.countries() == ["Thailand"]
 
 
 def test_a_refusal_is_said_plainly_and_not_retried(monkeypatch):

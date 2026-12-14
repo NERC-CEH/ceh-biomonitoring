@@ -65,8 +65,10 @@ def _date(prompt: str, given=None, required=False) -> str:
 
 def request(args, settings) -> None:
     svc = _service(settings)
-    deps = svc.deployments()
-    countries = sorted({d["country"] for d in deps if d.get("country")})
+    countries = svc.countries()
+    if not countries:
+        raise SystemExit("The upload service didn't give a list of countries. Please email UKCEH the site name, "
+                         "latitude and longitude, device ID and start date, and we'll set the deployment up.")
     print("Ask UKCEH for a new deployment: one device at one site for one survey period.\n")
     name = args.name or _ask("Your full name")
     country = _choose("Country:", countries, args.country)
